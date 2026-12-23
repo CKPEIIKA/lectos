@@ -39,28 +39,48 @@ ITEMS = {
         noop("black out the projector (b)"),
         True,
     ),
-    "board": Item(("document-edit-symbolic",), "board", "board", noop("chalkboard (B)"), True),
+    "board": Item(("document-edit-symbolic", "lectos-board-symbolic"), "board", "board", noop("chalkboard (B)"), True),
     "laser": Item(
         ("find-location-symbolic", "media-record-symbolic"), "laser", "laser", noop("laser pointer (p)"), True
     ),
-    "draw": Item(("tools-symbolic", "document-edit-symbolic"), "draw", "draw", noop("mouse drawing (d)"), True),
+    "draw": Item(
+        ("tools-symbolic", "document-edit-symbolic", "lectos-draw-symbolic"),
+        "draw",
+        "draw",
+        noop("mouse drawing (d)"),
+        True,
+    ),
     "eraser": Item(("edit-clear-symbolic", "edit-delete-symbolic"), "eraser", "eraser", noop("eraser (e)"), True),
     "highlighter": Item(
-        ("format-text-underline-symbolic", "tools-symbolic"), "mark", "highlighter", noop("highlighter"), True
+        ("format-text-underline-symbolic", "tools-symbolic", "lectos-highlighter-symbolic"),
+        "mark",
+        "highlighter",
+        noop("highlighter"),
+        True,
     ),
     "clear": Item(("edit-clear-all-symbolic", "edit-clear-symbolic"), "clear", "clear", noop("clear slide ink")),
-    "undo": Item(("edit-undo-symbolic",), "undo", "undo", noop("undo ink (u)")),
-    "redo": Item(("edit-redo-symbolic",), "redo", "redo", noop("redo ink (U)")),
-    "projector": Item(("video-display-symbolic",), "proj", "projector-fullscreen", noop("projector fullscreen (f)")),
+    "undo": Item(("edit-undo-symbolic", "lectos-undo-symbolic"), "undo", "undo", noop("undo ink (u)")),
+    "redo": Item(("edit-redo-symbolic", "lectos-redo-symbolic"), "redo", "redo", noop("redo ink (U)")),
+    "projector": Item(
+        ("video-display-symbolic", "lectos-projector-symbolic"),
+        "proj",
+        "projector-fullscreen",
+        noop("projector fullscreen (f)"),
+    ),
     "fullscreen": Item(("view-fullscreen-symbolic",), "full", "fullscreen", noop("console fullscreen (F)")),
     "sketch": Item(
-        ("applications-graphics-symbolic", "document-edit-symbolic"),
+        ("applications-graphics-symbolic", "document-edit-symbolic", "lectos-sketch-symbolic"),
         "sketch",
         "sketch",
         noop("quick drawing layout (s)"),
         True,
     ),
-    "layout": Item(("view-dual-symbolic",), "layout", "layout toggle", noop("switch compact / wide layout")),
+    "layout": Item(
+        ("view-dual-symbolic", "lectos-layout-symbolic"),
+        "layout",
+        "layout toggle",
+        noop("switch compact / wide layout"),
+    ),
 }
 SPECIAL = ("goto", "menu")  # widgets that are not plain buttons
 ITEM_NAMES = (*ITEMS, *SPECIAL)

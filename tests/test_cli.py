@@ -92,6 +92,14 @@ def test_parser_defaults() -> None:
     assert args.windowed is False
 
 
+def test_version_from_checkout_when_package_is_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(_name: str) -> str:
+        raise cli.PackageNotFoundError("lectos")
+
+    monkeypatch.setattr(cli, "version", missing)
+    assert cli._version() == "0.1.0"
+
+
 def test_running_the_package_as_a_module_prints_the_version(capsys: pytest.CaptureFixture[str]) -> None:
     import runpy
     import sys

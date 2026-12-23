@@ -436,6 +436,33 @@ def test_bundled_icons_are_registered_once() -> None:
     assert theme.has_icon("lectos-projector")
 
 
+def test_toolbar_icons_have_bundled_fallbacks(rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    app_module.register_icons()
+    theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+    has_icon = theme.has_icon
+    monkeypatch.setattr(theme, "has_icon", lambda name: name.startswith("lectos-") and has_icon(name))
+    for name in ("board", "draw", "highlighter", "undo", "redo", "projector", "sketch", "layout"):
+        assert rig.console.item_button(name).get_icon_name() == f"lectos-{name}-symbolic"
+
+
+def test_the_gtk_console_can_draw_without_an_audience_window(application) -> None:
+    launcher = app_module.Launcher(
+        application, config.Options(layout="draw"), projector="none", windowed=True, monitor=None
+    )
+    launcher.begin(PDF, None)
+    session = launcher.session
+    assert session is not None
+    try:
+        console = session.console
+        assert console.ink.tool.mouse_draw
+        assert console.lookup_action("draw").get_enabled()
+        assert any(isinstance(c, Gtk.GestureDrag) for c in console._stage_areas[0].observe_controllers())
+        console.execute("draw off")
+        assert not console.ink.tool.mouse_draw
+    finally:
+        session.finish()
+
+
 def test_the_windows_say_which_one_they_are(rig, application) -> None:
     assert rig.console.get_title() == "lectos console - slides.pdf"
     assert rig.console.get_icon_name() == "lectos"

@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import argparse
 import sys
+import tomllib
 from collections.abc import Sequence
 from dataclasses import replace
-from importlib.metadata import version
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 from lectos import i18n
@@ -19,13 +20,21 @@ PROJECTOR_CHOICES = ("gtk", "zathura", "none")
 GTK_MISSING = "GTK 4 with PyGObject and the Poppler typelib is needed for this combination (see README)"
 
 
+def _version() -> str:
+    try:
+        return version("lectos")
+    except PackageNotFoundError:
+        with (Path(__file__).resolve().parent.parent / "pyproject.toml").open("rb") as source:
+            return str(tomllib.load(source)["project"]["version"])
+
+
 def build_parser(prog: str) -> argparse.ArgumentParser:
     """Build the command-line parser."""
     parser = argparse.ArgumentParser(
         prog=prog,
         description="Presenter console and projector for PDF slides with Markdown/LaTeX lecture notes.",
     )
-    parser.add_argument("--version", action="version", version=version("lectos"))
+    parser.add_argument("--version", action="version", version=_version())
     parser.add_argument(
         "pdf",
         type=Path,

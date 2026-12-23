@@ -2,6 +2,13 @@
 
 Completed work only. Record meaningful outcomes and validation evidence, newest first.
 
+## 2026-12-23 — macOS drawing, toolbar icons and direct launch
+
+- Enabled slide ink in the GTK console with `--projector none`. Verified native mouse drags with and without the GTK projector.
+- Bundled eight symbolic toolbar icons for themes that lack the corresponding system icons.
+- Documented direct launch with `uv run` and Homebrew's Python. The CLI reads the checkout version when package metadata is unavailable. Verified opening the GTK windows and saving session state on close.
+- Ruff, formatting, Ty and the two regression tests passed. The full macOS suite had 537 passing tests, one pre-existing terminal-state failure and three skips. The missing `chafa` preview test left coverage at 99.88%.
+
 ## 2026-11-10: retro logo, window icons and standby
 
 - Created a CRT-to-projector logo and a separate projector icon. Replaced the sample standby image with a television test card and documented that per-window icons depend on the desktop environment.

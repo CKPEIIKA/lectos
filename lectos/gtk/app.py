@@ -86,12 +86,18 @@ def pick_monitor(index: int | None) -> tuple[Gdk.Monitor | None, int]:
     return (monitors.get_item(chosen) if 0 <= chosen < count else None), count
 
 
+class _ConsoleOnlyProjector(NullProjector):
+    """The GTK preview can display ink when there is no separate audience window."""
+
+    caps = frozenset({"ink"})
+
+
 def make_projector(
     app: Gtk.Application, core: Core, kind: str, options: Options, pdf: Path, *, windowed: bool, monitor: int | None
 ) -> Projector:
     """Our own GTK window, or Zathura driven over D-Bus. Raises ProjectorError if Zathura cannot start."""
     if kind == "none":
-        return NullProjector()
+        return _ConsoleOnlyProjector()
     if kind == "zathura":
         zathura = Zathura(pdf.resolve())
         zathura.start()

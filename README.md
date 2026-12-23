@@ -69,6 +69,21 @@ lectos-tui slides.pdf notes.tex        # terminal console with Zathura
 
 With a source checkout, run these commands with `uv run` (for example, `uv run lectos examples/slides.pdf`).
 
+On macOS, install the GTK dependencies through Homebrew. From the checkout, run Lectos with the Homebrew Python
+that can import those GTK bindings.
+
+```bash
+brew install pygobject3 gtk4 libadwaita poppler
+uv run --no-project --python "$(brew --prefix)/bin/python3" python -m lectos examples/slides.pdf
+```
+
+`--no-project` runs the checkout with that interpreter and its Homebrew bindings.
+
+Press `s` for the drawing layout, then drag on the large slide preview. Use `--projector none` for a single
+GTK window with local drawing. For a terminal-only session, use
+`--console tui --projector none` with Poppler's `pdfinfo` installed.
+Second-monitor behavior on macOS still needs a manual check.
+
 ## KEYS
 
 | Key | Action |
