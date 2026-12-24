@@ -228,14 +228,22 @@ def test_notes_that_cannot_be_saved_say_why(rig, editor) -> None:
 
 
 # ---- open, settings, export ----
-def test_open_runs_what_the_application_provides(rig) -> None:
+def test_open_uses_the_same_picker_and_confirms_both_files(rig, monkeypatch, tmp_path) -> None:
     c = rig.console
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert not c._open_files([empty])
+    assert "no PDF" in c.last_message
+    calls = []
+    monkeypatch.setattr(console_module.start, "choose_files", lambda *args: calls.append(args))
     c.execute("open")
-    assert "not available" in c.last_message
-    called = []
-    c.opener = lambda: called.append(1)
-    c.execute("open")
-    assert called == [1]
+    assert calls == [(c, c.doc.path.parent, c._open_files)]
+    md = tmp_path / "talk.md"
+    md.touch()
+    assert calls[0][2]([md, c.doc.path])
+    assert "talk.md" in c._drop_dialog.get_property("body")
+    assert c.doc.path.name in c._drop_dialog.get_property("body")
+    c._drop_dialog.emit("response", "cancel")
 
 
 def test_the_settings_window_opens_once_and_follows_the_console(rig) -> None:

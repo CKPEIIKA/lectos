@@ -206,7 +206,7 @@ HELP = {
         noop("Notes"),
     ),
     "vim": Help("vim [on|off]", noop("Vim-style keys in the GTK console."), noop("View")),
-    "open": Help("open", noop("Choose other slides, notes or a folder."), noop("General")),
+    "open": Help("open", noop("Open slides, notes, or a folder."), noop("General")),
     "help": Help("help [COMMAND]", noop("List every command with usage and keys, or describe one."), noop("General")),
     "quit": Help("quit", noop("Save and quit. q does the same."), noop("General")),
     "q": Help("q", noop("Same as quit."), noop("General")),

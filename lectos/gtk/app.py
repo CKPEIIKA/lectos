@@ -194,29 +194,25 @@ class Launcher:
         notes = notes or (AnnotationNotes(core.doc) if core.doc.annotations() else None)  # notes inside the PDF
         self.session = _open_console(self.app, pdf, core, proj, notes=notes, options=self.options)
         console = self.session.console
-        console.opener = self.show_start
         console.on_replace_slides = self.replace_slides
         if core.doc.notes_side and self.kind == "zathura":
             console.say(tr("the PDF has notes pages: Zathura would show them to the audience, use the gtk projector"))
 
     def show_start(self) -> None:
         """The window that chooses slides and notes."""
-        names = self.session.console.notes_names if self.session is not None else self.options.notes_names
-        start = StartWindow(self.app, lambda pdf, notes: self._chosen(start, pdf, notes), names)
-        if self.session is not None:  # opening other slides starts from what is open now
-            start.set_slides(self.session.pdf)
-            start.set_notes(self.session.console.notes_file())
+
+        def chosen(pdf: Path, notes: Path | None) -> None:
+            error = self.replace_slides(pdf, notes)
+            if error:
+                start.hint.set_text(error)
+            else:
+                start.close()
+
+        start = StartWindow(self.app, chosen, self.options.notes_names)
         start.present()
 
-    def _chosen(self, start: StartWindow, pdf: Path, notes: Path | None) -> None:
-        if self.session is not None:
-            self.session.finish()
-            self.session = None
-        self.begin(pdf, open_notes(notes, pdf) if notes else None)
-        start.close()
-
-    def replace_slides(self, pdf: Path) -> None:
-        """Switch the active presentation and load notes found beside the dropped PDF."""
+    def replace_slides(self, pdf: Path, notes: Path | None = None) -> str | None:
+        """Validate the PDF before switching, preferring explicitly chosen notes."""
         session = self.session
         try:
             doc = PdfDoc(pdf, self.options.notes_pages)
@@ -226,14 +222,17 @@ class Launcher:
                 session.console.say(message)
             else:
                 print(f"lectos: {message}", file=sys.stderr)
-            return
-        notes = notes_for(pdf, session.console.notes_names if session is not None else self.options.notes_names)
+            return message
+        notes = notes or notes_for(
+            pdf, session.console.notes_names if session is not None else self.options.notes_names
+        )
         source = open_notes(notes, pdf) if notes else None
         if session is not None:
             session.finish()
             self.session = None
         core = build_core(pdf, GTK_CAPS if self.kind == "gtk" else frozenset(), self.options, doc=doc)
         self._present(pdf, core, source)
+        return None
 
 
 def run(

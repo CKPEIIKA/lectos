@@ -23,7 +23,7 @@ from lectos.control.toolcmds import TOOL_FLAG_MESSAGES, Tools
 from lectos.draw.stage import Stage
 from lectos.gtk.inkinput import InkInput
 from lectos.gtk.pdfdoc import PdfDoc
-from lectos.gtk.widgets import css
+from lectos.gtk.widgets import css, start
 from lectos.gtk.widgets.drawbar import DrawBar
 from lectos.gtk.widgets.links import LinkInput, launch
 from lectos.gtk.widgets.notesedit import NotesEditor
@@ -36,7 +36,7 @@ from lectos.model.ink import COLORS
 from lectos.notes import markdown, mathimg
 from lectos.notes.beamer import open_notes
 from lectos.notes.markdown import NotesError, NotesSource, Section
-from lectos.paths import NOTES_SUFFIXES, unique
+from lectos.paths import discover, unique
 from lectos.projectors.projection import COMMAND_CAPS, Projector, apply_caps
 
 SCROLL_STEP = 60.0
@@ -193,8 +193,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self.palette = options.drawing.palette
         self.notes_names = options.notes_names
         self.options = options
-        self.opener: Callable[[], None] | None = None  # set by the application: choose other slides
-        self.on_replace_slides: Callable[[Path], None] | None = None
+        self.on_replace_slides: Callable[[Path, Path | None], str | None] | None = None
         self.hits: list[search.Hit] = []
         self.hit = -1
         self.dirty = False
@@ -570,7 +569,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
             (tr("Timer"), timer), (tr("Drawing"), drawing), (tr("Laser pointer"), laser), (tr("View"), view),
         ))  # fmt: skip
         menu.append_section(None, _menu_section(
-            item(tr("Edit notes of this slide…"), "edit", "<Shift>e"), item(tr("Open other slides…"), "open"),
+            item(tr("Edit notes of this slide…"), "edit", "<Shift>e"), item(tr("Open…"), "open"),
             item(tr("Settings…"), "settings", "<Shift>s"), item(tr("Help and shortcuts"), "help", "question"),
         ))  # fmt: skip
         return menu
@@ -580,7 +579,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         item = self._menu_item
         bar = Gio.Menu()
         file = _menu_section(
-            item(tr("Open other slides…"), "open"), item(tr("Settings…"), "settings", "<Shift>s"),
+            item(tr("Open…"), "open"), item(tr("Settings…"), "settings", "<Shift>s"),
             item(tr("Export annotated PDF"), "export"), item(tr("Export this drawing layer (PNG)"), "export-ink"),
             item(tr("Quit"), "quit"),
         )  # fmt: skip
@@ -1393,40 +1392,36 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self._set_status(tr("notes of slide {n} saved").format(n=slide))
 
     def _cmd_open(self) -> None:
-        if self.opener is None:
-            self._set_status(tr("opening other slides is not available here"))
-            return
-        self.opener()
+        start.choose_files(self, self.doc.path.parent, self._open_files)
 
-    # ---- dropped files ----
     def _drop_files(self, _target: Gtk.DropTarget, value: object, _x: float, _y: float) -> bool:
-        if not isinstance(value, Gdk.FileList):
-            return False
-        files = value.get_files()
-        if len(files) != 1:
-            return False
-        path = files[0].get_path()
-        return self._handle_dropped_file(Path(path)) if path is not None else False
+        return self._open_files(start.dropped_paths(value))
 
-    def _handle_dropped_file(self, path: Path) -> bool:
-        if not path.is_file():
-            return False
-        suffix = path.suffix.lower()
-        if suffix == ".pdf":
-            self._confirm_drop(path, slides=True)
-        elif suffix in NOTES_SUFFIXES:
-            self._confirm_drop(path, slides=False)
+    def _open_files(self, paths: list[Path]) -> bool:
+        if len(paths) == 1 and paths[0].is_dir():
+            found = discover(paths[0], self.notes_names)
+            if not found:
+                self._set_status(tr("no PDF in {folder}").format(folder=paths[0]))
+                return False
+            paths = [found[0]]
+        pdf, notes = start.selection(paths)
+        if pdf:
+            self._confirm_drop(pdf, slides=True, notes=notes)
+        elif notes:
+            self._confirm_drop(notes, slides=False)
         else:
+            self._set_status(tr("Choose one PDF, one notes file, or both."))
             return False
         return True
 
-    def _confirm_drop(self, path: Path, *, slides: bool) -> None:
+    def _confirm_drop(self, path: Path, *, slides: bool, notes: Path | None = None) -> None:
         if self._drop_dialog is not None:
             return
         current = self.doc.path.name if slides else self._notes_name()
         heading = tr("Replace slides?") if slides else tr("Replace notes?")
+        name = tr("{pdf} and {notes}").format(pdf=path.name, notes=notes.name) if notes else path.name
         body = (
-            tr("Replace {old} with {new}?").format(old=current, new=path.name)
+            tr("Replace {old} with {new}?").format(old=current, new=name)
             if current
             else tr("Use {new} as the notes?").format(new=path.name)
         )
@@ -1438,7 +1433,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         dialog.set_response_appearance("replace", Adw.ResponseAppearance.DESTRUCTIVE)
         dialog.set_default_response("cancel")
         dialog.set_close_response("cancel")
-        dialog.connect("response", self._drop_response, path, slides)
+        dialog.connect("response", self._drop_response, path, slides, notes)
         self._drop_dialog = dialog
         dialog.present()
 
@@ -1450,7 +1445,9 @@ class ConsoleWindow(Adw.ApplicationWindow):
         path = self.notes_file()
         return path.name if path is not None else ""
 
-    def _drop_response(self, dialog: Adw.MessageDialog, response: str, path: Path, slides: bool) -> None:
+    def _drop_response(
+        self, dialog: Adw.MessageDialog, response: str, path: Path, slides: bool, notes: Path | None
+    ) -> None:
         if self._drop_dialog is dialog:
             self._drop_dialog = None
         dialog.close()
@@ -1460,7 +1457,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
             if self.on_replace_slides is None:
                 self._set_status(tr("opening other slides is not available here"))
                 return
-            self.on_replace_slides(path)
+            self.on_replace_slides(path, notes)
             return
         self._replace_notes(path)
 

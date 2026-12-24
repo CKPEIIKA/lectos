@@ -344,33 +344,22 @@ def test_without_slides_the_application_shows_the_start_window(monkeypatch, wait
 
 def test_the_launcher_switches_to_other_slides_and_a_failing_projector_ends_it(rig, application, monkeypatch) -> None:
     launcher = app_module.Launcher(application, config.Options(), projector="none", windowed=True, monitor=None)
-    launcher.begin(PDF, None)
+    launcher.show_start()
+    start = next(w for w in application.get_windows() if isinstance(w, app_module.StartWindow))
+    start.on_start(EXAMPLES / "missing.pdf", None)
+    assert "missing.pdf" in start.hint.get_text()
+    assert launcher.session is None
+    start.on_start(PDF, None)
     first = launcher.session
     assert first is not None
-    assert first.console.opener == launcher.show_start
-    seen = []
-    real_start = app_module.StartWindow
-    monkeypatch.setattr(
-        app_module,
-        "StartWindow",
-        lambda app, on_start, names: seen.append(real_start(app, on_start, names)) or seen[-1],
-    )
-    launcher.show_start()
-    assert (seen[0].slides, seen[0].notes) == (PDF, None)  # starts from what is open now
-    seen[0].on_start(PDF, EXAMPLES / "notes.md")  # the user picked slides and notes
+    assert first.console.on_replace_slides == launcher.replace_slides
+    assert first.console._open_files([PDF, EXAMPLES / "notes.md"])
+    first.console._drop_dialog.emit("response", "replace")
     second = launcher.session
-    assert second is not None
-    assert second is not first
-    assert second.console.notes is not None
-    launcher.show_start()
-    assert seen[1].notes == EXAMPLES / "notes.md"
-    seen[1].destroy()
+    assert second is not None and second is not first
+    assert second.console.notes_file() == EXAMPLES / "notes.md"
     second.finish()
     launcher.session = None
-    seen[0].on_start(PDF, None)  # with nothing presented yet there is nothing to finish
-    third = launcher.session
-    assert third is not None
-    third.finish()
     monkeypatch.setattr(
         app_module, "make_projector", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("no projector"))
     )

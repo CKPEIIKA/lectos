@@ -32,8 +32,8 @@ The GTK console opens a console window; with the gtk projector it also opens the
 
 ## Dropping slides and notes
 
-Drop one local file on the presenter console. Choose **Replace** to confirm or **Cancel** to keep presenting.
-A PDF opens a new deck with any notes found beside it. A notes file keeps the current PDF and slide.
+Drop a local PDF, notes, both files, or a folder on the presenter console. Choose **Replace** to confirm or **Cancel** to keep presenting.
+A PDF opens with the selected notes or any notes found beside it. A notes file keeps the current PDF and slide.
 Lectos keeps your current notes if the dropped file has no notes matching a page in the deck.
 
 For UTF-8 Markdown (`.md`), put each slide marker on its own line. Number pages from 1.
@@ -133,7 +133,14 @@ See `examples/options.toml` and the retro test card in `examples/standby.svg`. W
 
 ## Opening slides
 
-`lectos` without arguments opens a start window: choose the PDF slides, the notes (optional) or a whole folder. You can also drop one PDF, one `.md` or `.tex` notes file, both files together, or a folder onto the window. While presenting, drop one PDF to replace the slides or one `.md`/`.tex` file to replace the notes; lectos asks for confirmation first. The start window opened with `Ctrl+O` while presenting is filled with the current slides and notes, and file dialogs open next to them (else in the folder last picked from, remembered in `$XDG_STATE_HOME/lectos/last-folder.txt`). `Ctrl+O` opens the slide chooser there and opens the existing **Open other slides…** flow while presenting; `:open` does the same. Notes next to the slides (`slides.tex`, `slides.md`, then `notes.tex`, `notes.md`, then any names listed in `[files] notes_names = ["speaker_notes.md"]` in `options.toml`) are found automatically, also when you give a PDF or a folder on the command line; the old deck's state is saved before switching.
+The welcome window and the presenter console share one picker. Use **Open…**, `Ctrl+O`, or the console command `:open`.
+
+- Select a PDF and choose **Open** to start immediately. Select a notes file alongside it to override automatic discovery.
+- To open a whole folder, navigate into it and click **Open This Folder**. Lectos chooses the first PDF by name with matching notes, or the first PDF by name if none has notes.
+- At startup, opening notes alone looks for a PDF with the same base name, then for a single PDF in the same folder. If neither identifies a deck, choose the PDF next. During a talk, opening notes alone keeps the current slides.
+- You can also drop the same files or a folder onto either window. The presenter console asks before replacing anything.
+
+The picker starts beside the current PDF or in the last folder used. Notes next to the slides (`slides.tex`, `slides.md`, then `notes.tex`, `notes.md`, then any names listed in `[files] notes_names = ["speaker_notes.md"]` in `options.toml`) are found automatically, also when you give a PDF or a folder on the command line; the old deck's state is saved before switching.
 
 ## Editing notes
 

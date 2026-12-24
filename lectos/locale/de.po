@@ -719,9 +719,6 @@ msgstr "Einen Konsolenteil ein- oder ausblenden: notes, audience, next, strip (F
 msgid "Open the settings window."
 msgstr "Das Einstellungsfenster öffnen."
 
-msgid "Choose other slides, notes or a folder."
-msgstr "Andere Folien, Notizen oder einen Ordner wählen."
-
 msgid "layout: auto, compact, wide, draw or toggle"
 msgstr "layout: auto, compact, wide, draw oder toggle"
 
@@ -739,9 +736,6 @@ msgstr "Schnellzeichen-Layout"
 
 msgid "Edit notes of this slide…"
 msgstr "Notizen dieser Folie bearbeiten…"
-
-msgid "Open other slides…"
-msgstr "Andere Folien öffnen…"
 
 msgid "Settings…"
 msgstr "Einstellungen…"
@@ -818,27 +812,6 @@ msgstr "Auf dem Bildschirm zeigen"
 msgid "Behaviour"
 msgstr "Verhalten"
 
-msgid "lectos - open a presentation"
-msgstr "lectos - Präsentation öffnen"
-
-msgid "Slides"
-msgstr "Folien"
-
-msgid "not chosen"
-msgstr "nicht gewählt"
-
-msgid "none (optional)"
-msgstr "keine (optional)"
-
-msgid "Choose…"
-msgstr "Wählen…"
-
-msgid "Open a folder…"
-msgstr "Ordner öffnen…"
-
-msgid "Start"
-msgstr "Starten"
-
 msgid "Replace slides?"
 msgstr "Folien ersetzen?"
 
@@ -860,20 +833,8 @@ msgstr "Folien {name} können nicht geöffnet werden: {error}"
 msgid "Open a presentation"
 msgstr "Präsentation öffnen"
 
-msgid "Choose the PDF slides and, if you have them, the lecture notes (Markdown or Beamer .tex). You can also drop a PDF, notes file, or folder here, or press Ctrl+O to choose slides."
-msgstr "Wähle die PDF-Folien und, falls vorhanden, die Vortragsnotizen (Markdown oder Beamer-.tex). Du kannst auch hier eine PDF, Notizdatei oder einen Ordner ablegen oder mit Strg+O die Folien auswählen."
-
 msgid "Choose the slides"
 msgstr "Folien wählen"
-
-msgid "Choose the notes"
-msgstr "Notizen wählen"
-
-msgid "Choose a folder"
-msgstr "Ordner wählen"
-
-msgid "  (found next to the slides)"
-msgstr "  (neben den Folien gefunden)"
 
 msgid "no PDF in {folder}"
 msgstr "kein PDF in {folder}"
@@ -1042,3 +1003,27 @@ msgstr "Öffnen Sie Lectos in einem macOS-Desktop-Terminal, um GTK-Fenster anzuz
 
 msgid "No notes for this presentation in {name}"
 msgstr "Keine Notizen für diese Präsentation in {name}"
+
+msgid "Choose a PDF for {name}."
+msgstr "Wählen Sie eine PDF für {name}."
+
+msgid "Choose one PDF, one notes file, or both."
+msgstr "Wählen Sie eine PDF, eine Notizdatei oder beides."
+
+msgid "Open…"
+msgstr "Öffnen…"
+
+msgid "{pdf} and {notes}"
+msgstr "{pdf} und {notes}"
+
+msgid "Open This Folder"
+msgstr "Diesen Ordner öffnen"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Open a PDF, notes (.md or .tex), both files, or a folder."
+msgstr "PDF, Notizen (.md oder .tex), beide Dateien oder einen Ordner öffnen."
+
+msgid "Open slides, notes, or a folder."
+msgstr "Folien, Notizen oder einen Ordner öffnen."

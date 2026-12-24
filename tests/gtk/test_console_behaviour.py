@@ -23,7 +23,7 @@ def key(console, keyval: int, state: Gdk.ModifierType = NONE) -> bool:
 def test_dropping_one_local_supported_file_requests_confirmation(rig, pdf_maker, tmp_path, monkeypatch) -> None:
     c = rig.console
     requested = []
-    monkeypatch.setattr(c, "_confirm_drop", lambda path, *, slides: requested.append((path, slides)))
+    monkeypatch.setattr(c, "_confirm_drop", lambda path, *, slides, notes=None: requested.append((path, slides, notes)))
     pdf = pdf_maker([{}], name="replace.pdf")
     notes = tmp_path / "replace.md"
     notes.write_text("notes")
@@ -36,19 +36,19 @@ def test_dropping_one_local_supported_file_requests_confirmation(rig, pdf_maker,
     assert c._drop_files(None, Gdk.FileList.new_from_array([local(pdf)]), 0.0, 0.0) is True
     assert c._drop_files(None, Gdk.FileList.new_from_array([local(notes)]), 0.0, 0.0) is True
     assert c._drop_files(None, Gdk.FileList.new_from_array([local(other)]), 0.0, 0.0) is False
-    assert c._drop_files(None, Gdk.FileList.new_from_array([local(tmp_path)]), 0.0, 0.0) is False
-    assert c._drop_files(None, Gdk.FileList.new_from_array([local(pdf), local(notes)]), 0.0, 0.0) is False
+    assert c._drop_files(None, Gdk.FileList.new_from_array([local(tmp_path)]), 0.0, 0.0) is True
+    assert c._drop_files(None, Gdk.FileList.new_from_array([local(pdf), local(notes)]), 0.0, 0.0) is True
     remote = Gio.File.new_for_uri("https://example.test/slides.pdf")
     assert c._drop_files(None, Gdk.FileList.new_from_array([remote]), 0.0, 0.0) is False
     assert c._drop_files(None, object(), 0.0, 0.0) is False
-    assert requested == [(pdf, True), (notes, False)]
+    assert requested == [(pdf, True, None), (notes, False, None), (pdf, True, None), (pdf, True, notes)]
 
 
 def test_drop_confirmation_replaces_only_after_acceptance(rig, pdf_maker) -> None:
     c = rig.console
     pdf = pdf_maker([{}], name="replacement.pdf")
     opened = []
-    c.on_replace_slides = opened.append
+    c.on_replace_slides = lambda path, notes: opened.append((path, notes))
 
     c._confirm_drop(pdf, slides=True)
     dialog = c._drop_dialog
@@ -61,7 +61,7 @@ def test_drop_confirmation_replaces_only_after_acceptance(rig, pdf_maker) -> Non
 
     c._confirm_drop(pdf, slides=True)
     c._drop_dialog.emit("response", "replace")
-    assert opened == [pdf]
+    assert opened == [(pdf, None)]
 
 
 def test_drop_confirmation_for_notes_names_the_current_file_or_says_there_is_none(rig, tmp_path) -> None:

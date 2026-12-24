@@ -719,9 +719,6 @@ msgstr "Показать или скрыть часть консоли: notes, a
 msgid "Open the settings window."
 msgstr "Открыть окно настроек."
 
-msgid "Choose other slides, notes or a folder."
-msgstr "Выбрать другие слайды, заметки или папку."
-
 msgid "layout: auto, compact, wide, draw or toggle"
 msgstr "layout: auto, compact, wide, draw или toggle"
 
@@ -739,9 +736,6 @@ msgstr "Быстрое рисование"
 
 msgid "Edit notes of this slide…"
 msgstr "Править заметки этого слайда…"
-
-msgid "Open other slides…"
-msgstr "Открыть другие слайды…"
 
 msgid "Settings…"
 msgstr "Настройки…"
@@ -818,27 +812,6 @@ msgstr "Показывать на экране"
 msgid "Behaviour"
 msgstr "Поведение"
 
-msgid "lectos - open a presentation"
-msgstr "lectos - открыть презентацию"
-
-msgid "Slides"
-msgstr "Слайды"
-
-msgid "not chosen"
-msgstr "не выбрано"
-
-msgid "none (optional)"
-msgstr "нет (необязательно)"
-
-msgid "Choose…"
-msgstr "Выбрать…"
-
-msgid "Open a folder…"
-msgstr "Открыть папку…"
-
-msgid "Start"
-msgstr "Начать"
-
 msgid "Replace slides?"
 msgstr "Заменить слайды?"
 
@@ -860,20 +833,8 @@ msgstr "Не удалось открыть слайды {name}: {error}"
 msgid "Open a presentation"
 msgstr "Открыть презентацию"
 
-msgid "Choose the PDF slides and, if you have them, the lecture notes (Markdown or Beamer .tex). You can also drop a PDF, notes file, or folder here, or press Ctrl+O to choose slides."
-msgstr "Выберите PDF со слайдами и, если есть, заметки лектора (Markdown или Beamer .tex). Сюда также можно перетащить PDF, файл заметок или папку либо нажать Ctrl+O, чтобы выбрать слайды."
-
 msgid "Choose the slides"
 msgstr "Выберите слайды"
-
-msgid "Choose the notes"
-msgstr "Выберите заметки"
-
-msgid "Choose a folder"
-msgstr "Выберите папку"
-
-msgid "  (found next to the slides)"
-msgstr "  (найдено рядом со слайдами)"
 
 msgid "no PDF in {folder}"
 msgstr "нет PDF в {folder}"
@@ -1042,3 +1003,27 @@ msgstr "Чтобы открыть окна GTK, запустите Lectos из �
 
 msgid "No notes for this presentation in {name}"
 msgstr "В файле {name} нет заметок для этой презентации"
+
+msgid "Choose a PDF for {name}."
+msgstr "Выберите PDF для {name}."
+
+msgid "Choose one PDF, one notes file, or both."
+msgstr "Выберите один PDF, один файл заметок или оба файла."
+
+msgid "Open…"
+msgstr "Открыть…"
+
+msgid "{pdf} and {notes}"
+msgstr "{pdf} и {notes}"
+
+msgid "Open This Folder"
+msgstr "Открыть эту папку"
+
+msgid "Open"
+msgstr "Открыть"
+
+msgid "Open a PDF, notes (.md or .tex), both files, or a folder."
+msgstr "Откройте PDF, заметки (.md или .tex), оба файла или папку."
+
+msgid "Open slides, notes, or a folder."
+msgstr "Открыть слайды, заметки или папку."

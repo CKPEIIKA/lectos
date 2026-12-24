@@ -53,3 +53,13 @@ def write_atomic(path: Path, text: str) -> None:
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
         raise
+
+
+def slides_for(notes: Path) -> Path | None:
+    """Pair notes with a matching PDF, or the only PDF in the directory."""
+    match = notes.with_suffix(".pdf")
+    if match.is_file():
+        return match
+    pdfs = (p for p in notes.parent.iterdir() if p.suffix.lower() == ".pdf" and p.is_file())
+    first = next(pdfs, None)
+    return first if next(pdfs, None) is None else None

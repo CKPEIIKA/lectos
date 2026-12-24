@@ -19,9 +19,9 @@ lectos-tui [OPTIONS] PDF|FOLDER [NOTES.md|NOTES.tex]
 Zathura, or no projector independently. The GTK console adds slide previews, notes, search, overview, a timer, drawing,
 and presentation recovery. Lectos reads Beamer notes but never compiles slides or edits the `.tex` file.
 
-By default, `lectos` without arguments opens a chooser for slides, notes, or a folder. Drop a PDF, notes file, both files,
-or a folder onto it. In the GTK console, `Ctrl+O` opens the slide chooser or switches presentations. Notes beside a PDF
-are found automatically. While presenting, drop one PDF or `.md`/`.tex` file to request a replacement; lectos asks first. See the [notes examples](docs/usage.md#dropping-slides-and-notes).
+Use **Open…** or `Ctrl+O` to choose a PDF, notes (`.md` or `.tex`), or both files together. To open a folder,
+browse into it and choose **Open This Folder**. You can also drop files or a folder onto the window.
+During a talk, Lectos asks before switching slides or notes. See the [notes examples](docs/usage.md#dropping-slides-and-notes).
 
 ![Lectos sample presentation with speaker notes, laser pointer, frozen audience view, and slide overview](docs/screenshots/lectos.gif)
 
@@ -89,7 +89,7 @@ Second-monitor behavior on macOS still needs a manual check.
 
 | Key | Action |
 |---|---|
-| `Ctrl+O` (GTK) | Choose slides or switch presentations |
+| `Ctrl+O` (GTK) | Open slides, notes, or a folder |
 | Arrows, Space, Page Up/Down, Home/End | Navigate slides |
 | `:` | Open the command line; Tab completes and `:help` lists commands |
 | `o`, `/` | Overview, search |

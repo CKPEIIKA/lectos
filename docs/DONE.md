@@ -2,6 +2,12 @@
 
 Completed work only. Record meaningful outcomes and validation evidence, newest first.
 
+## 2026-12-24 — One picker for slides, notes and folders
+
+- Simplified startup to one Open button. The console menu, Ctrl+O and :open use the same picker. Open This Folder uses the directory being browsed. GTK 4's deprecated FileChooserDialog supports this extra action.
+- Accepted file pairs in either order and retained confirmation during a presentation. At startup, notes alone find a matching or sole PDF and otherwise wait for a choice.
+- Verified the actual GTK folder button with the example deck on macOS and updated the startup screenshot. Ruff, formatting and Ty passed. Pytest passed 535 tests with 100% line and branch coverage. Three integrations skipped without chafa and scdoc.
+
 ## 2026-12-24 — Startup, terminal restoration and file drops
 
 - Traced macOS aborts to GTK application registration inside the Codex Seatbelt sandbox. The CLI now reports the desktop requirement before GTK starts, and GTK test collection checks the same restriction.
