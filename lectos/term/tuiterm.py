@@ -83,7 +83,8 @@ class Terminal:
         sys.stdout.write(LEAVE_SCREEN)
         sys.stdout.flush()
         if self._saved is not None:
-            termios.tcsetattr(self._fd, termios.TCSADRAIN, self._saved)
+            # Discard pending presentation keys before returning to the shell (PENDIN on macOS).
+            termios.tcsetattr(self._fd, termios.TCSAFLUSH, self._saved)
 
     @staticmethod
     def size() -> tuple[int, int]:

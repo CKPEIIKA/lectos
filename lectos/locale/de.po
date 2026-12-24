@@ -1036,3 +1036,9 @@ msgstr "eine Taste ist ein druckbares Zeichen"
 
 msgid "{key} is used for counts and gg/G"
 msgstr "{key} wird für Zahlen und gg/G verwendet"
+
+msgid "Run Lectos from a macOS desktop terminal to open GTK windows."
+msgstr "Öffnen Sie Lectos in einem macOS-Desktop-Terminal, um GTK-Fenster anzuzeigen."
+
+msgid "No notes for this presentation in {name}"
+msgstr "Keine Notizen für diese Präsentation in {name}"

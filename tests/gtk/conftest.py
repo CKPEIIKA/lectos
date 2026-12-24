@@ -6,7 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from lectos.gtk import display_blocked
+
 try:
+    if display_blocked():
+        raise ImportError("No desktop access")
     import gi
 
     gi.require_version("Gtk", "4.0")

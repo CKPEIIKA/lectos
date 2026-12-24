@@ -1036,3 +1036,9 @@ msgstr "клавиша — один печатный символ"
 
 msgid "{key} is used for counts and gg/G"
 msgstr "{key} используется для чисел и gg/G"
+
+msgid "Run Lectos from a macOS desktop terminal to open GTK windows."
+msgstr "Чтобы открыть окна GTK, запустите Lectos из терминала рабочего стола macOS."
+
+msgid "No notes for this presentation in {name}"
+msgstr "В файле {name} нет заметок для этой презентации"

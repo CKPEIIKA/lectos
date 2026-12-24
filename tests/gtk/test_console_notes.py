@@ -1,6 +1,6 @@
 import cairo
 from conftest import EXAMPLES
-from gi.repository import Gdk
+from gi.repository import Gdk, Gio
 
 from lectos.gtk import console as console_module
 from lectos.notes import mathimg
@@ -58,7 +58,9 @@ def test_replacing_notes_uses_the_dropped_markdown_file_and_keeps_the_old_file(b
     c.search_entry.set_text("new notes")
     generation = c._notes_generation
 
-    c._confirm_drop(replacement, slides=False)
+    files = Gdk.FileList.new_from_array([Gio.File.new_for_path(str(replacement))])
+    assert c._drop_files(None, files, 0, 0)
+    assert c.notes.path == old
     c._drop_dialog.emit("response", "replace")
 
     shown = c.buffer.get_text(c.buffer.get_start_iter(), c.buffer.get_end_iter(), False)
@@ -79,7 +81,10 @@ def test_replacing_notes_with_beamer_reads_but_does_not_modify_tex(build_rig, tm
     before = tex.read_text()
     c = build_rig(notes=old).console
 
-    c._replace_notes(tex)
+    files = Gdk.FileList.new_from_array([Gio.File.new_for_path(str(tex))])
+    assert c._drop_files(None, files, 0, 0)
+    assert c.notes.path == old
+    c._drop_dialog.emit("response", "replace")
 
     shown = c.buffer.get_text(c.buffer.get_start_iter(), c.buffer.get_end_iter(), False)
     assert c.notes.tex == tex
@@ -232,3 +237,16 @@ def test_unchanged_notes_are_not_reloaded_and_known_formulas_show_their_image(ri
     assert formulas
     c._textures = dict.fromkeys(formulas, texture)
     c._rebuild_notes()
+
+
+def test_unusable_dropped_notes_leave_current_notes_intact(build_rig, tmp_path) -> None:
+    old = tmp_path / "old.md"
+    old.write_text("current notes")
+    c = build_rig(notes=old).console
+    original = c.notes
+    for name, data in [("empty.tex", b"no frames"), ("bad.md", b"\xff"), ("wrong.md", b"<!-- slide: 0 -->\ntext")]:
+        path = tmp_path / name
+        path.write_bytes(data)
+        c._replace_notes(path)
+        assert c.notes is original
+        assert name in c.last_message

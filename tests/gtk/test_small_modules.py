@@ -5,7 +5,7 @@ from pathlib import Path
 import cairo
 import pytest
 from conftest import EXAMPLES
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Gdk, Gio, GLib, Gtk
 
 from lectos import config
 from lectos.gtk import app as app_module
@@ -387,7 +387,13 @@ def test_a_dropped_pdf_replaces_the_deck_and_loads_its_adjacent_notes(applicatio
     notes = replacement.with_suffix(".md")
     notes.write_text("replacement notes")
 
-    first.console.on_replace_slides(replacement)
+    files = Gdk.FileList.new_from_array([Gio.File.new_for_path(str(replacement))])
+    assert first.console._drop_files(None, files, 0, 0)
+    assert launcher.session is first
+    first.console._drop_dialog.emit("response", "cancel")
+    assert launcher.session is first
+    assert first.console._drop_files(None, files, 0, 0)
+    first.console._drop_dialog.emit("response", "replace")
 
     second = launcher.session
     assert second is not None

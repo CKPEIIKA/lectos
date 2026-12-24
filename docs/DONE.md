@@ -2,6 +2,18 @@
 
 Completed work only. Record meaningful outcomes and validation evidence, newest first.
 
+## 2026-12-24 — Startup, terminal restoration and file drops
+
+- Traced macOS aborts to GTK application registration inside the Codex Seatbelt sandbox. The CLI now reports the desktop requirement before GTK starts, and GTK test collection checks the same restriction.
+- Restored terminal settings on macOS and discarded pending presentation keys on exit. Tested preview probe suppression and cursor cleanup independently of installed tools.
+- Exercised PDF cancellation and replacement plus Markdown and Beamer replacement through GTK file-list callbacks and dialogs. Kept existing notes on invalid Markdown or missing page matches. Added examples to the user guide.
+- Ruff, formatting and Ty passed with Homebrew packages available. Pytest passed 541 tests with 100% line and branch coverage. Three integrations skipped because chafa and scdoc were unavailable.
+
+## 2026-12-24 — README screencast
+
+- Replaced the wide screenshot in the README with a recording of the GTK console presenting the sample deck.
+- Verified the 13-second loop (1200 × 760, 130 frames) and checked decoded frames for the laser and frozen audience preview.
+
 ## 2026-12-23 — macOS drawing, toolbar icons and direct launch
 
 - Enabled slide ink in the GTK console with `--projector none`. Verified native mouse drags with and without the GTK projector.

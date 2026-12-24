@@ -30,7 +30,41 @@ The GTK presenter and projector windows request different icons. Some desktop en
 
 The GTK console opens a console window; with the gtk projector it also opens the projector window. It follows the GNOME design guidelines through libadwaita (1.4 or newer): a toolbar view with header bar, banners, toasts and boxed lists, and it follows the system light/dark setting. State the audience cares about is always visible: **banners** at the top say when the projector is frozen (with the slide it is stuck on), blacked out, or showing the chalkboard, each with a button to undo it; the matching header toggles light up (blackout in red); the footer shows the current pen, eraser, laser and board. Messages appear as toasts. The footer's right side shows how you stand against the plan (`on time`, `ahead 2:10`, `behind 3:40`: every slide gets an equal share of the lecture length and a slide's own share counts as on time), the estimated finish time at your current pace (`ends 15:48`), and the clock. `help` (key `?`) opens a page listing every command with usage and key; pick a row to start typing it.
 
-Notes are either a Markdown file or a Beamer `.tex` file. In Markdown, `<!-- slide: N -->` markers tie sections to slides. In a `.tex` file, every `\note{...}` is taken as the notes of the frame it belongs to (inside the frame, or right after it), with the frame title as heading. lectos never compiles LaTeX for slides: build the PDF yourself, then `lectos slides.pdf slides.tex`. Page numbers come from the `.nav` file Beamer writes next to the `.tex` or the PDF; without it frame N is taken as slide N, which is wrong when frames have overlays. Converted note markup: `itemize`/`enumerate`/`\item`, `\textbf`, `\alert`, `\emph`, `\textit`, `\texttt`, `\\`; other commands are shown as written. In both cases the console scrolls to and highlights the section of the current slide. Supported Markdown: `#`-`###` headings, `**bold**`, `*italic*`, `` `code` ``, `-` bullets. Math (`$..$`, `$$..$$`, `\[..\]`) is compiled with LaTeX and dvipng into cached images; a formula that fails to compile stays visible as raw TeX. Tables, nested lists, code blocks and footnotes are not rendered yet.
+## Dropping slides and notes
+
+Drop one local file on the presenter console. Choose **Replace** to confirm or **Cancel** to keep presenting.
+A PDF opens a new deck with any notes found beside it. A notes file keeps the current PDF and slide.
+Lectos keeps your current notes if the dropped file has no notes matching a page in the deck.
+
+For UTF-8 Markdown (`.md`), put each slide marker on its own line. Number pages from 1.
+
+```markdown
+<!-- slide: 1 -->
+Welcome the audience.
+
+<!-- slide: 2 -->
+Ask for a **prediction** before showing the result.
+```
+
+For Beamer (`.tex`), put `\note{...}` inside a frame or immediately after it. Open the compiled PDF separately.
+
+```tex
+\begin{frame}{Results}
+  The response doubled.
+  \note{Compare the two measurements.}
+\end{frame}
+```
+
+For overlays, keep the Beamer `.nav` file beside the source or PDF so Lectos can map frames to pages.
+Without it, frame N maps to page N. Lectos uses frame titles as headings and converts common list and
+emphasis commands. Other commands appear as written.
+
+The console highlights the current section. It supports Markdown headings (levels 1–3), bold, italics,
+inline code and bullets. LaTeX and dvipng render `$...$`, `$$...$$` and `\[...\]` as cached images.
+If rendering fails, the formula stays visible as TeX. Tables, nested lists, code blocks and footnotes
+are unsupported.
+
+## Console controls and layouts
 
 Console features: go to slide, thumbnail overview, search across slide text and notes, timer (elapsed, left, estimated at current pace), freeze (hold the projector while browsing privately), blackout, fullscreen for either window, resizable panes, and recovery of page, timer, notes position and layout after a restart.
 

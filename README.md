@@ -21,9 +21,9 @@ and presentation recovery. Lectos reads Beamer notes but never compiles slides o
 
 By default, `lectos` without arguments opens a chooser for slides, notes, or a folder. Drop a PDF, notes file, both files,
 or a folder onto it. In the GTK console, `Ctrl+O` opens the slide chooser or switches presentations. Notes beside a PDF
-are found automatically. While presenting, drop one PDF or `.md`/`.tex` file to request a replacement; lectos asks first.
+are found automatically. While presenting, drop one PDF or `.md`/`.tex` file to request a replacement; lectos asks first. See the [notes examples](docs/usage.md#dropping-slides-and-notes).
 
-![The wide layout on a big screen: slide with ink and laser, audience and next previews, notes with typeset math, and the filmstrip](docs/screenshots/wide.png)
+![Lectos sample presentation with speaker notes, laser pointer, frozen audience view, and slide overview](docs/screenshots/lectos.gif)
 
 This project is vibe-coded. Treat the documented support boundaries and quality gates as the source of truth, and
 verify behavior for your use case.

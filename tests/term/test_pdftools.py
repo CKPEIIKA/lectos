@@ -64,3 +64,24 @@ def test_run_failure_wraps_subprocess_errors(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(subprocess, "run", boom)
     with pytest.raises(PdfToolError):
         pdftools._run(["anything"])
+
+
+def test_preview_disables_terminal_probes_and_strips_cursor_changes(tmp_path, monkeypatch) -> None:
+    pdf = tmp_path / "talk.pdf"
+    pdf.touch()
+    calls = []
+
+    def render(args: list[str]) -> bytes:
+        calls.append(args)
+        if args[0] == "pdftoppm":
+            assert args[args.index("-f") + 1] == "2"
+            return b""
+        assert args[0] == "chafa"
+        assert args[args.index("--probe") + 1] == "off"
+        assert args[args.index("-s") + 1] == "40x10"
+        return b"\x1b[?25lpreview\x1b[?25h\n"
+
+    monkeypatch.setattr(pdftools, "_run", render)
+    assert pdftools.preview(pdf, 1, 40, 10) == ["preview"]
+    assert [args[0] for args in calls] == ["pdftoppm", "chafa"]
+    assert not Path(calls[-1][-1]).parent.exists()

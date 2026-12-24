@@ -157,6 +157,7 @@ def tty(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def fake_module(monkeypatch: pytest.MonkeyPatch, name: str, **attrs: object) -> None:
+    monkeypatch.delenv("CODEX_SANDBOX", raising=False)
     monkeypatch.setitem(sys.modules, name, types.SimpleNamespace(**attrs))
 
 
@@ -333,3 +334,10 @@ def test_configured_notes_names_are_looked_for_next_to_the_slides(
     assert cli.main([str(tmp_path / "s.pdf")]) == 0
     assert cli.main([str(tmp_path)]) == 0
     assert [a.notes for a in seen] == [tmp_path / "speaker_notes.md"] * 2
+
+
+def test_restricted_macos_session_stops_before_gtk_import(monkeypatch, capsys) -> None:
+    fake_module(monkeypatch, "lectos.gtk.app", run=lambda *a, **k: pytest.fail("opened GTK"))
+    monkeypatch.setenv("CODEX_SANDBOX", "seatbelt")
+    assert cli._dispatch("gtk", "none", parse(), Options()) == 1
+    assert "macOS" in capsys.readouterr().err

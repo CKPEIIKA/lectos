@@ -1474,6 +1474,9 @@ class ConsoleWindow(Adw.ApplicationWindow):
         except OSError as exc:
             self._set_status(tr("cannot read {path}: {error}").format(path=path, error=exc))
             return
+        if not any(s.slide is not None and 1 <= s.slide <= self.doc.pages for s in sections):
+            self._set_status(tr("No notes for this presentation in {name}").format(name=path.name))
+            return
         self.notes = source
         self._install_notes(sections, stamp)
         if self.search_entry.get_text():

@@ -12,6 +12,8 @@ from pathlib import Path
 
 from lectos import i18n
 from lectos.config import ConfigError, Options, load
+from lectos.gtk import display_blocked
+from lectos.i18n import tr
 from lectos.model import layout as layouts
 from lectos.paths import discover, notes_for
 
@@ -126,6 +128,9 @@ def main_tui(argv: Sequence[str] | None = None) -> int:
 def _dispatch(console: str, projector: str, args: argparse.Namespace, options: Options) -> int:
     from lectos.notes.beamer import open_notes
 
+    if "gtk" in (console, projector) and display_blocked():
+        print(tr("Run Lectos from a macOS desktop terminal to open GTK windows."), file=sys.stderr)
+        return 1
     source = open_notes(args.notes, args.pdf) if args.notes and args.pdf else None
     if console == "gtk":
         from lectos.gtk.app import run  # imports GTK only when actually presenting

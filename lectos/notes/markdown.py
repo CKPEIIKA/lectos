@@ -106,9 +106,9 @@ def load_sections(path: Path) -> list[Section]:
         if path.stat().st_size > MAX_NOTES_BYTES:
             raise NotesError(f"{path} exceeds {MAX_NOTES_BYTES} bytes")
         text = path.read_text(encoding="utf-8")
-    except OSError as exc:
+        return [Section(slide, chunk) for slide, chunk in split_markdown(text)]
+    except (OSError, ValueError) as exc:
         raise NotesError(f"cannot read {path}: {exc}") from exc
-    return [Section(slide, chunk) for slide, chunk in split_markdown(text)]
 
 
 def _inline(text: str) -> list[Span]:
