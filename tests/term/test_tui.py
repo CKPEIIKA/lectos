@@ -467,6 +467,8 @@ def test_fullscreen_is_forwarded_and_failures_become_messages(tmp_path: Path) ->
     assert proj.full is True
     tui.execute("fullscreen off")
     assert proj.full is False
+    tui.execute("projector-fullscreen on")
+    assert proj.full is True
 
     class NoWindow(FakeProjector):
         def fullscreen(self, on: bool) -> None:
@@ -506,7 +508,7 @@ def test_slide_hits_move_the_view_and_the_projector(tmp_path: Path) -> None:
 
 def test_a_note_hit_can_skip_previewing_its_slide(tmp_path: Path) -> None:
     tui, _, _ = make(tmp_path)
-    tui.show_slide = False
+    tui.execute("show-slide off")
     keys(tui, "/")
     type_line(tui, "carbuncle")
     tui.handle_key("Enter")

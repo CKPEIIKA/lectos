@@ -23,7 +23,6 @@ Unfinished work only. Keep tasks concrete, prioritized, and verifiable. Move com
 
 ## Terminal console follow-ups
 
-- [ ] Kitty/Sixel previews (`chafa -f kitty|sixel`) when the terminal supports them, with a safe capability check that does not read the terminal.
 - [ ] Terminal console: render math notes as images in Kitty-capable terminals; mouse support; a way to aim a laser from the terminal.
 - [ ] Zathura projector: blackout (a reliable method), chalkboard-less ink via `HighlightRects`, presentation mode toggle; test `fullscreen` on a real second monitor.
 - [ ] Optional `--projector` autodetection: use Zathura when GTK is missing.

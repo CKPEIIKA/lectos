@@ -68,3 +68,17 @@ def test_size_and_exit_without_enter(monkeypatch: pytest.MonkeyPatch, pty_stdin:
     terminal = Terminal()
     assert terminal.size() == (101, 31)
     terminal.__exit__(None, None, None)  # never entered: restores nothing, must not raise
+
+
+def test_images_are_positioned_after_text_and_removed_on_resize_and_exit(pty_stdin, capsys) -> None:
+    kitty = "\x1b_Ga=T,q=2;payload\x1b\\"
+    sixel = "\x1bPqdata\x1b\\"
+    with Terminal() as terminal:
+        terminal.draw(["notes"], [(3, kitty), (9, sixel)])
+        out = capsys.readouterr().out
+        assert "notes" in out and "\x1b[3;1H\x1b_Ga=T,i=" in out and "\x1b[9;1H" + sixel in out
+        terminal.draw(["narrow"])
+        assert "a=d,d=I,i=" in capsys.readouterr().out
+        terminal.draw(["wide"], [(3, kitty)])
+        capsys.readouterr()
+    assert "a=d,d=I,i=" in capsys.readouterr().out

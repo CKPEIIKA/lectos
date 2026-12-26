@@ -1,7 +1,7 @@
 """Terminal presenter console (no GTK): notes, previews, timer, search and a Zathura projector.
 
 ``Tui`` holds all behaviour as keys in, frame lines out, so it is testable without a terminal.
-Limited by design: no ink, laser, chalkboard, blackout or rendered math images; those need ``lectos``.
+Ink, chalkboard and blackout require the GTK projector.
 """
 
 from __future__ import annotations
@@ -34,13 +34,14 @@ if TYPE_CHECKING:  # the stage needs cairo; the terminal console only reads laye
     from lectos.draw.stage import Stage
 
 SCROLL_STEP = 2
-PREVIEW_MIN_WIDTH = 90
+PREVIEW_MIN_WIDTH = 80
+PREVIEW_MIN_ROWS = 4
 PREVIEW_MAX_COLS = 60
 PREVIEW_ROW_RATIO = 0.3  # terminal cells are about twice as tall as wide; slides are 16:9
 LOOP_S = 0.25
 SAVE_EVERY_S = 2.0
 GTK_ONLY = {
-    "laser", "laser-color", "laser-size", "laser-style", "show-slide", "vim", "projector-fullscreen", "export",
+    "laser", "laser-color", "laser-size", "laser-style", "vim", "export",
     "layout", "upcoming", "previous", "sketch", "panel", "settings", "edit", "open", "export-ink", "palette",
     "notes-names",
 }  # fmt: skip
@@ -57,7 +58,7 @@ class PdfInfo:
 
     pages: int
     texts: Callable[[], tuple[str, ...]]
-    preview: Callable[[int, int, int], list[str]] | None = None
+    preview: Callable[[int, int, int], list[str] | pdftools.Graphic] | None = None
 
 
 class Tui:
@@ -97,6 +98,7 @@ class Tui:
         self.hits: list[search.Hit] = []
         self.hit = -1
         self.show_slide = True
+        self.graphics: list[tuple[int, str]] = []
         self.scroll = 0
         self._follow = True
         self._focus_section: int | None = None
@@ -104,7 +106,6 @@ class Tui:
         self._notes_stamp = -1
         self._layout: tuple[tuple[int, int], list[str], list[int], list[int]] | None = None
         self._notes_gen = 0
-        self._fullscreen_on = False
         self._commands = self._build_commands()
         self.sync = ProjectorSync(self.deck, projector, self._set_message)
         self.deck.subscribe(self._on_deck)
@@ -175,11 +176,12 @@ class Tui:
             "timer-reset": lambda _a: self._reset_timer(),
             "zoom": lambda a: self._tool("zoom", a),
             "zoom-factor": lambda a: self._tool("set_zoom_factor", a),
+            "show-slide": lambda a: setattr(self, "show_slide", c.flag(a, self.show_slide)),
             "slide-times": lambda a: setattr(self, "slide_times_on", c.flag(a, self.slide_times_on)),
             "bind": lambda a: self._set_message(self.vim.rebind(a, self._commands)),
             "unbind": lambda a: self._set_message(self.vim.unbind(a, self._commands)),
             "target": self._cmd_target,
-            "fullscreen": lambda a: self._fullscreen(c.flag(a, self._fullscreen_on)),
+            "fullscreen": lambda a: self._fullscreen(c.flag(a, self.projector.is_fullscreen())),
             "help": self._cmd_help,
             "quit": lambda _a: self._quit(),
             "q": lambda _a: self._quit(),
@@ -201,6 +203,7 @@ class Tui:
             "clear-all": lambda _a: self._tool("clear_all"),
             "restore-all": lambda _a: self._tool("restore_all"),
         }
+        table["projector-fullscreen"] = table["fullscreen"]
         return apply_caps(table, self.projector.caps, self._set_message)
 
     def _cmd_blackout(self, on: bool) -> None:
@@ -299,7 +302,6 @@ class Tui:
     def _fullscreen(self, on: bool) -> None:
         try:
             self.projector.fullscreen(on)
-            self._fullscreen_on = on
         except RuntimeError as exc:  # ProjectorError and friends
             self.message = tr("projector: {error}").format(error=exc)
 
@@ -451,6 +453,7 @@ class Tui:
 
     def render(self, width: int, height: int) -> list[str]:
         """The whole screen as ANSI lines of at most ``width`` cells; ``height`` lines."""
+        self.graphics = []
         body_h = max(1, height - 2)
         body = self._body(width, body_h)
         lines = [self._status(width), *body[:body_h], *[""] * (body_h - len(body)), self._footer(width)]
@@ -509,7 +512,7 @@ class Tui:
         return self._layout[1], self._layout[2], self._layout[3]
 
     def _main_body(self, width: int, height: int) -> list[str]:
-        side = self.pdf.preview is not None and width >= PREVIEW_MIN_WIDTH
+        side = self.pdf.preview is not None and width >= PREVIEW_MIN_WIDTH and height > PREVIEW_MIN_ROWS
         cols = min(PREVIEW_MAX_COLS, (width - 3) // 2) if side else 0
         notes_w = width - cols - 3 if side else width
         right = self._notes_body(notes_w, height)
@@ -537,7 +540,8 @@ class Tui:
         return out + [""] * (height - len(out))
 
     def _preview_column(self, cols: int, height: int) -> list[str]:
-        rows = max(4, int(cols * PREVIEW_ROW_RATIO))
+        pair = height >= 2 * (PREVIEW_MIN_ROWS + 1) and self.deck.view + 1 < self.deck.pages
+        rows = min(int(cols * PREVIEW_ROW_RATIO), height // (2 if pair else 1) - 1)
         assert self.pdf.preview is not None
         column: list[str] = []
         for label, page in ((noop("view"), self.deck.view), (noop("next"), self.deck.view + 1)):
@@ -545,7 +549,12 @@ class Tui:
                 continue
             column.append(f"\x1b[2m{tr(label)} {page + 1}\x1b[0m")
             try:
-                column += self.pdf.preview(page, cols, rows)
+                preview = self.pdf.preview(page, cols, rows)
+                if isinstance(preview, pdftools.Graphic):
+                    self.graphics.append((len(column) + 2, preview.data))
+                    column.extend([""] * rows)
+                else:
+                    column.extend(preview[:rows])
             except PdfToolError as exc:
                 column.append(str(exc))
         return column + [""] * (height - len(column))
@@ -555,13 +564,17 @@ class Tui:
 def pdf_info(pdf: Path) -> PdfInfo:
     """Page count, text and (when chafa and pdftoppm exist) previews of a PDF."""
 
-    def preview(page: int, cols: int, rows: int) -> list[str]:
+    def preview(page: int, cols: int, rows: int) -> list[str] | pdftools.Graphic:
         return pdftools.preview(pdf, page, cols, rows)
 
     def texts() -> tuple[str, ...]:
         return pdftools.page_texts(pdf)
 
-    return PdfInfo(pdftools.page_count(pdf), texts, preview if pdftools.previews_available() else None)
+    return PdfInfo(
+        pdftools.page_count(pdf),
+        texts,
+        preview if pdftools.previews_available() and pdftools.preview_format() != "off" else None,
+    )
 
 
 class Runner:
@@ -569,7 +582,7 @@ class Runner:
 
     def __init__(self, tui: Tui, terminal: Terminal, pdf: Path, extra_save: Callable[[], None] | None = None) -> None:
         self.tui, self.terminal, self.pdf, self.extra_save = tui, terminal, pdf, extra_save
-        self._last: list[str] = []
+        self._last: tuple[list[str], list[tuple[int, str]]] = ([], [])
         self._mtime = pdf.stat().st_mtime_ns
         self._next_save = time.monotonic() + SAVE_EVERY_S
 
@@ -580,9 +593,9 @@ class Runner:
         self.tui.tick()
         self._reload_pdf()
         frame = self.tui.render(*self.terminal.size())
-        if frame != self._last:
-            self.terminal.draw(frame)
-            self._last = frame
+        if (frame, self.tui.graphics) != self._last:
+            self.terminal.draw(frame, self.tui.graphics)
+            self._last = frame, self.tui.graphics
         if self.tui.dirty and time.monotonic() >= self._next_save:
             self.tui.dirty = False
             self.save()

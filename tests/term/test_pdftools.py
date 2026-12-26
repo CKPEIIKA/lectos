@@ -26,9 +26,10 @@ def test_page_count_and_texts_come_from_poppler() -> None:
 
 @needs_previews
 @pytest.mark.integration
-def test_preview_is_ansi_text_without_cursor_control_and_is_cached() -> None:
+def test_preview_is_ansi_text_without_cursor_control_and_is_cached(monkeypatch) -> None:
+    monkeypatch.setenv("LECTOS_PREVIEW", "symbols")
     lines = pdftools.preview(EXAMPLE, 1, 40, 10)
-    assert lines
+    assert isinstance(lines, list) and lines
     assert all("\x1b[?25" not in line for line in lines)  # chafa must not touch the cursor
     assert pdftools.preview(EXAMPLE, 1, 40, 10) == lines
 
@@ -67,6 +68,7 @@ def test_run_failure_wraps_subprocess_errors(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_preview_disables_terminal_probes_and_strips_cursor_changes(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("LECTOS_PREVIEW", "symbols")
     pdf = tmp_path / "talk.pdf"
     pdf.touch()
     calls = []
@@ -85,3 +87,29 @@ def test_preview_disables_terminal_probes_and_strips_cursor_changes(tmp_path, mo
     assert pdftools.preview(pdf, 1, 40, 10) == ["preview"]
     assert [args[0] for args in calls] == ["pdftoppm", "chafa"]
     assert not Path(calls[-1][-1]).parent.exists()
+
+
+@needs_previews
+@pytest.mark.integration
+def test_chafa_images_are_opaque_and_fall_back_without_cell_dimensions(monkeypatch) -> None:
+    for key in ("TMUX", "STY", "LECTOS_PREVIEW"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("TERM", "xterm-kitty")
+    image = pdftools.preview(EXAMPLE, 0, 40, 10)
+    assert isinstance(image, pdftools.Graphic)
+    assert image.data.startswith("\x1b_Ga=T,") and "q=2" in image.data
+    monkeypatch.setenv("TERM", "foot")
+    monkeypatch.setattr(pdftools.fcntl, "ioctl", lambda *_: pdftools.struct.pack("HHHH", 24, 80, 640, 384))
+    image = pdftools.preview(EXAMPLE, 0, 40, 10)
+    assert isinstance(image, pdftools.Graphic)
+    assert image.data.startswith("\x1bP") and image.data.endswith("\x1b\\")
+
+    def unavailable(*_args):
+        raise OSError
+
+    monkeypatch.setattr(pdftools.fcntl, "ioctl", unavailable)
+    assert isinstance(pdftools.preview(EXAMPLE, 0, 40, 10), list)
+    monkeypatch.setenv("TMUX", "session")
+    assert pdftools.preview_format() == "symbols"
+    monkeypatch.setenv("LECTOS_PREVIEW", "off")
+    assert pdftools.preview_format() == "off"

@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "lectos\-tui" "1" "2026\-10\-13" "lectos 0.1.0" "General Commands Manual"
+.TH "lectos\-tui" "1" "2026\-12\-26" "lectos 0.1.0" "General Commands Manual"
 .PP
 .SH NAME
 .PP
@@ -24,6 +24,21 @@ approximations of math) and the audience sees a Zathura window.\&
 It takes the same options as \fBlectos\fR(1), which also describes the keys and the options file.\& Ink, chalkboard and
 blackout are available only with \fB\-\-projector gtk\fR; the laser pointer needs the GTK console.\&
 .PP
+.SH PREVIEWS
+.PP
+At 80 columns or wider, \fBpdftoppm\fR and \fBchafa\fR show the viewed slide and, when space permits, the next slide.\&
+The console selects Kitty graphics for xterm\-kitty, Sixel for foot and foot\-extra, and Unicode blocks elsewhere.\&
+Use \fB:show\-slide off\fR to keep the viewed slide when selecting a note search result.\&
+\fB:projector\-fullscreen\fR and \fB:fullscreen\fR both control the projector.\&
+.PP
+.SH ENVIRONMENT
+.PP
+\fBLECTOS_PREVIEW\fR
+.RS 4
+Choose \fBkitty\fR, \fBsixels\fR, \fBsymbols\fR or \fBoff\fR.\& The console uses blocks inside tmux and GNU Screen and when
+Sixel lacks terminal pixel dimensions.\& It never probes the terminal.\&
+.PP
+.RE
 .SH SEE ALSO
 .PP
 \fBlectos\fR(1)

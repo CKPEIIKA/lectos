@@ -9,6 +9,7 @@ import shutil
 import sys
 import termios
 import tty
+from collections.abc import Sequence
 from types import TracebackType
 
 READ_BYTES = 256
@@ -66,6 +67,7 @@ class Terminal:
         self._fd = sys.stdin.fileno()
         self._saved: list | None = None
         self._decoder = KeyDecoder()
+        self._erase = ""
 
     def __enter__(self) -> Terminal:
         self._saved = termios.tcgetattr(self._fd)
@@ -80,7 +82,7 @@ class Terminal:
     def __exit__(
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
-        sys.stdout.write(LEAVE_SCREEN)
+        sys.stdout.write(self._erase + LEAVE_SCREEN)
         sys.stdout.flush()
         if self._saved is not None:
             # Discard pending presentation keys before returning to the shell (PENDIN on macOS).
@@ -97,9 +99,17 @@ class Terminal:
         ready, _, _ = select.select([self._fd], [], [], timeout)
         return self._decoder.feed(os.read(self._fd, READ_BYTES)) if ready else []
 
-    @staticmethod
-    def draw(lines: list[str]) -> None:
-        """Replace the screen with ``lines`` (already clipped to the terminal width)."""
+    def draw(self, lines: list[str], graphics: Sequence[tuple[int, str]] = ()) -> None:
+        """Paint text first, then position each image independently of cursor movement."""
         body = "\x1b[K\r\n".join(lines)
-        sys.stdout.write(f"\x1b[H{body}\x1b[K\x1b[J")
+        output = [self._erase, f"\x1b[H{body}\x1b[K\x1b[J"]
+        self._erase = ""
+        for slot, (row, data) in enumerate(graphics):
+            if data.startswith("\x1b_Ga=T,"):
+                # Give each placement an id so a resize or overlay removes only our own images.
+                image = os.getpid() * 2 + slot
+                data = data.replace("a=T,", f"a=T,i={image},C=1,", 1)
+                self._erase += f"\x1b_Ga=d,d=I,i={image},q=2\x1b\\"
+            output.append(f"\x1b[{row};1H{data}")
+        sys.stdout.write("".join(output))
         sys.stdout.flush()

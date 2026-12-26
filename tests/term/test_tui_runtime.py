@@ -43,7 +43,7 @@ class FakeTerminal:
             raise KeyboardInterrupt
         return self.batches.pop(0)
 
-    def draw(self, lines: list[str]) -> None:
+    def draw(self, lines: list[str], graphics=()) -> None:
         self.drawn.append(lines)
 
 
@@ -149,6 +149,7 @@ def test_make_tui_restores_the_saved_page_and_puts_the_projector_there(deck_pdf:
 @needs_poppler
 @pytest.mark.integration
 def test_pdf_info_offers_previews_only_when_the_tools_exist(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LECTOS_PREVIEW", "symbols")
     monkeypatch.setattr(pdftools, "previews_available", lambda: False)
     plain = pdf_info(EXAMPLES / "slides.pdf")
     assert (plain.pages, plain.preview) == (8, None)
@@ -158,3 +159,18 @@ def test_pdf_info_offers_previews_only_when_the_tools_exist(monkeypatch: pytest.
     rich = pdf_info(EXAMPLES / "slides.pdf")
     assert rich.preview is not None
     assert rich.preview(2, 30, 5) == ["2:30x5"]
+
+
+def test_graphics_fit_an_80_column_screen_and_clear_on_overview(deck_pdf: Path) -> None:
+    terminal = FakeTerminal()
+    runner, tui = make_runner(deck_pdf, terminal)
+    tui.pdf.preview = lambda page, *_: pdftools.Graphic(f"image-{page}")
+    frame = tui.render(80, 24)
+    assert tui.graphics == [(3, "image-0"), (14, "image-1")]
+    assert "image-" not in "".join(frame)
+    runner.step([])
+    tui.pdf.preview = lambda page, *_: pdftools.Graphic(f"updated-{page}")
+    runner.step([])
+    assert len(terminal.drawn) == 2
+    runner.step(["o"])
+    assert not tui.graphics

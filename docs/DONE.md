@@ -2,6 +2,12 @@
 
 Completed work only. Record meaningful outcomes and validation evidence, newest first.
 
+## 2026-12-26 — Terminal slide previews
+
+- Added optional Kitty and Sixel images through Chafa, with Unicode blocks as the default for other terminals. At 80 columns, both slide previews fit beside the notes. Added `show-slide` and `projector-fullscreen` to the terminal command table.
+- Exercised Sixel output in Foot on a virtual Wayland display through navigation, overview and return. Verified Kitty output and cleanup using Chafa and a pseudo-terminal. A live Kitty window remains untested.
+- Ruff, formatting and Ty passed. All 559 tests passed with 100% line and branch coverage.
+
 ## 2026-12-26 — GTK session lifetime
 
 - Disconnected native callbacks and cursor subscriptions on layout replacement, released overview tiles and projector styles, and cleared the read-only notes buffer at shutdown. The regression test checks collection of the previous drawing area, toolbar, native text view, console, projector and document.

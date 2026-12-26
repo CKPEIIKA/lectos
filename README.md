@@ -30,9 +30,10 @@ verify behavior for your use case.
 
 ## INSTALLATION
 
-Requires Python 3.13+, GTK 4, libadwaita 1.4+, PyGObject, and the Poppler GObject typelib. Optional tools are
-`latex` and `dvipng` for formula images, `zathura` for the alternative projector, and `pdftoppm`, `pdftotext`, and
-`chafa` for terminal previews.
+The GTK interface needs Python 3.13+, GTK 4, libadwaita 1.4+, PyGObject, Pycairo and the Poppler GObject typelib.
+The terminal console with no GTK projector needs Python and `pdfinfo`. Optional tools are
+`latex` and `dvipng` for formula images, `zathura` for the alternative projector, `pdftotext` for slide text,
+and `pdftoppm` with `chafa` for [terminal previews](docs/usage.md#terminal-previews) in Kitty, Foot or Unicode blocks.
 
 Install from GitHub with `pipx`:
 
