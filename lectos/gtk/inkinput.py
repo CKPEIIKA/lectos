@@ -39,8 +39,14 @@ class InkInput:
         drag.connect("drag-update", self._mouse_update)
         drag.connect("drag-end", lambda *_: self._up())
         area.add_controller(drag)
+        self._controllers = (stylus, drag)
         ink.subscribe(self.refresh_cursor)
         self.refresh_cursor()
+
+    def release(self) -> None:
+        self.ink.unsubscribe(self.refresh_cursor)
+        for controller in self._controllers:
+            self.area.remove_controller(controller)
 
     def refresh_cursor(self) -> None:
         """The pointer shows what the mouse will do: draw, erase, or (default cursor) nothing."""

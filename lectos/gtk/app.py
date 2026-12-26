@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import signal
 import sys
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from lectos import state
 from lectos.config import Options
 from lectos.draw.stage import Stage
 from lectos.gtk.console import ConsoleWindow
-from lectos.gtk.pdfdoc import AnnotationNotes, PdfDoc
+from lectos.gtk.pdfdoc import PdfDoc
 from lectos.gtk.projector import ProjectorWindow, WindowProjector
 from lectos.gtk.widgets.start import StartWindow
 from lectos.i18n import tr
@@ -168,6 +169,12 @@ def _open_console(
     return session
 
 
+def _collect_closed_session() -> bool:
+    # Native GTK allocations do not count towards Python's collection thresholds.
+    gc.collect()
+    return GLib.SOURCE_REMOVE
+
+
 class Launcher:
     """Starts presenting a deck, from the command line or from the start window, and can switch decks."""
 
@@ -191,7 +198,6 @@ class Launcher:
             self.failure.append(str(exc))
             self.app.quit()
             return
-        notes = notes or (AnnotationNotes(core.doc) if core.doc.annotations() else None)  # notes inside the PDF
         self.session = _open_console(self.app, pdf, core, proj, notes=notes, options=self.options)
         console = self.session.console
         console.on_replace_slides = self.replace_slides
@@ -206,7 +212,7 @@ class Launcher:
             if error:
                 start.hint.set_text(error)
             else:
-                start.close()
+                GLib.idle_add(start.close)  # finish drop dispatch before removing its surface
 
         start = StartWindow(self.app, chosen, self.options.notes_names)
         start.present()
@@ -230,6 +236,7 @@ class Launcher:
         if session is not None:
             session.finish()
             self.session = None
+            GLib.idle_add(_collect_closed_session)
         core = build_core(pdf, GTK_CAPS if self.kind == "gtk" else frozenset(), self.options, doc=doc)
         self._present(pdf, core, source)
         return None

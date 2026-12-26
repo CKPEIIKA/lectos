@@ -76,6 +76,8 @@ GTK console layouts (`layout` command, `--layout`, `[console] layout`, or View >
 
 The header bar prefers symbolic icons from the system theme and provides bundled fallbacks for icons commonly missing on macOS. It uses text when no matching icon is available. The header is configurable: `[header]` in `options.toml` lists the items on the left (`start`), the middle (`title`: `timer`, `slide` or `none`) and the right (`end`). Items: `prev next goto overview search freeze blackout board laser draw eraser undo redo projector fullscreen layout menu`. Pressing and releasing **Alt** on its own shows or hides a classic menu bar (File, Go, Audience, Tools, View, Help) with the same actions; `menubar [on|off]` or *View > Menu bar* does the same, and `[console] menubar = true` shows it at startup. The menu button opens a standard GTK 4 menu that contains every action, including those you leave out of the header, so the header can be as sparse as you like. Everyday actions are inline (slides, freeze, blackout, chalkboard, fullscreen, layout); the rest is grouped under **Tools**: submenus Timer, Drawing (including the chalkboard background), Laser pointer and View (layout, upcoming slides, fullscreen, vim keys), each with check and radio items and key hints.
 
+The GTK console scans embedded notes and indexes slide text one page at a time. On long decks, allow time for notes and the first search results to appear.
+
 **Search** opens a panel above the slides: the slide, notes and filmstrip stay visible while you type and step through hits (`n`/`N`, or click a result); Esc or the search button closes it. In the terminal console the results are a panel at the bottom, not a full-screen list. The **overview grid**: a click looks at a slide (the projector stays put), a double click goes there and returns to the slides, and Esc or the grid button again cancels and restores the slide you were on.
 
 **Lecture length** is free: `target 90`, `target 1h30`, `target 1:30` or `target 45m` (1 minute to 24 hours), Timer > Custom length… in the menu, or `target_min` in `options.toml` (a number or the same forms). It is saved with the session.
@@ -129,7 +131,12 @@ console = "gtk"            # or "tui"
 projector = "gtk"          # or "zathura"
 ```
 
-See `examples/options.toml` and the retro test card in `examples/standby.svg`. Without blackout options the screen remains plain black. Status: tested with unit tests and by driving both windows on GNOME/Wayland with a 6-page and a 411-page PDF. Not tested: real pen pressure and the eraser end, fullscreen on a second monitor, a real lecture. With one monitor the projector stays windowed.
+See `examples/options.toml` and the retro test card in `examples/standby.svg`. Without blackout options the screen remains plain black. Status: tested with unit tests and by driving both windows on GNOME/Wayland with a 6-page and a 411-page PDF. With one monitor the projector stays windowed.
+
+On an extended desktop the GTK projector defaults to the last output. Select another with `--monitor N` (zero-based).
+Your desktop places the windowed console. Press `F` to request fullscreen on a different connected output.
+Check placement before presenting. Two virtual Wayland outputs passed the [display check](performance.md).
+Physical projector placement, stylus pressure and the eraser end still need a live check.
 
 ## Opening slides
 
@@ -151,6 +158,10 @@ The picker starts beside the current PDF or in the last folder used. Notes next 
 `settings` (key `S`, menu *Settings…*) opens a window: show or hide the notes, the audience preview, the next-slide preview, the filmstrip and the status bar; choose the layout and filmstrip sizes; lecture length; vim keys. The same is available as `panel NAME [on|off]` with `notes`, `audience`, `next`, `strip` and `status`, and as `[console] hide = ["strip"]` in `options.toml`. The choice is saved with the session.
 
 `sketch` (key `s`, header button) switches to the **drawing layout**: the slide as large as the window allows, with a toolbar for colour, width, highlighter, eraser, undo, redo, clear, chalkboard and laser. The mouse draws while it is on (the pointer becomes a crosshair, a cell cursor for the eraser) and goes back to its earlier setting when you leave. `layout draw` does the same.
+
+`export [FILE]` writes an annotated PDF in the background. Wait for the completion message before switching decks
+or closing the console, which cancels pending work. Only one PDF export runs per console. It uses the ink as it
+was when you started the export. If the PDF has changed, wait for the reload and try again. On drives without hard links, Lectos copies the finished PDF to a newly created file. Wait for the success message before removing the drive.
 
 `export-ink [FILE]` writes the current slide's (or the board's) drawing layer alone, on a transparent background, to a new PNG. Ink itself is saved automatically with the session.
 

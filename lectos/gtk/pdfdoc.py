@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+from collections import OrderedDict
 from pathlib import Path
 
 import cairo
@@ -13,6 +15,8 @@ from gi.repository import GLib, Poppler
 from lectos.model.links import Link
 from lectos.notes.markdown import NotesError, Section
 
+FRAME_BYTES = 96 * 1024**2
+MAX_FRAMES = 12
 THUMB_CACHE = 256
 SPLIT_MIN_RATIO = 2.4  # width / height from which a page is taken as slide plus notes side by side
 NOTE_ANNOTATIONS = (Poppler.AnnotType.TEXT, Poppler.AnnotType.FREE_TEXT)
@@ -30,16 +34,26 @@ class PdfDoc:
         self._requested = notes_pages
         self._mtime = 0
         self._doc = self._open()
-        self._texts: tuple[str, ...] | None = None
+        self._frames: OrderedDict[tuple, cairo.ImageSurface] = OrderedDict()
+        self._frame_bytes = 0
+        self._texts: list[str] = []
         self.version = 0  # bumps whenever the file is reopened, so caches keyed on it go stale
         self._thumbs: dict[tuple[int, int, int, int], cairo.ImageSurface] = {}
         self._links: dict[int, list[Link]] = {}
-        self._annotations: dict[int, list[str]] | None = None
+        self._annotations: dict[int, list[str]] = {}
+        self._annotated_pages = 0
         self.notes_side = self._resolve_split()
 
     def _open(self) -> Poppler.Document:
-        self._mtime = self.path.stat().st_mtime_ns
-        return Poppler.Document.new_from_file(self.path.as_uri(), None)
+        stamp = self.path.stat().st_mtime_ns
+        doc = Poppler.Document.new_from_file(self.path.as_uri(), None)
+        self._mtime = stamp
+        return doc
+
+    @property
+    def stamp(self) -> int:
+        """Timestamp of the successfully loaded file, for checking a worker's independent copy."""
+        return self._mtime
 
     def _resolve_split(self) -> str:
         """Which side of every page holds the notes ('' when pages are plain slides)."""
@@ -63,13 +77,20 @@ class PdfDoc:
             self._doc = self._open()
         except (OSError, GLib.Error):
             return False  # a compiler may be mid-write; try again on the next poll
-        self._texts = None
-        self._annotations = None
+        self.clear_cache()
         self.version += 1
-        self._thumbs.clear()
-        self._links.clear()
         self.notes_side = self._resolve_split()
         return True
+
+    def clear_cache(self) -> None:
+        """Release document data immediately even if GTK retains the previous window."""
+        self._frames.clear()
+        self._frame_bytes = 0
+        self._texts.clear()
+        self._annotations.clear()
+        self._annotated_pages = 0
+        self._thumbs.clear()
+        self._links.clear()
 
     def _full_size(self, page: int) -> tuple[float, float]:
         return self._doc.get_page(page).get_size()
@@ -91,14 +112,48 @@ class PdfDoc:
 
     def draw(self, cr, page: int, width: int, height: int) -> tuple[float, float, float]:
         """Paint black, then the slide fitted and centered; return the fit used."""
-        cr.set_source_rgb(0, 0, 0)
-        cr.paint()
         fit = self.fit(page, width, height)
+        sx, sy = cr.get_target().get_device_scale()
+        w, h = math.ceil(width * sx), math.ceil(height * sy)
+        size = 4 * w * h
+        if size > FRAME_BYTES:
+            self._draw_direct(cr, page, fit)
+            return fit
+
+        # Cache the visible viewport, even when zoomed. Ink still needs the original page transform.
+        matrix = cr.get_matrix()
+        key = (page, width, height, sx, sy, tuple(matrix))
+        if key not in self._frames:
+            while len(self._frames) >= MAX_FRAMES or self._frame_bytes + size > FRAME_BYTES:
+                _, old = self._frames.popitem(last=False)
+                self._frame_bytes -= old.get_stride() * old.get_height()
+            surface = cairo.ImageSurface(cairo.FORMAT_RGB24, w, h)
+            surface.set_device_scale(sx, sy)
+            target = cairo.Context(surface)
+            target.set_matrix(matrix)
+            self._draw_direct(target, page, fit)
+            self._frames[key] = surface
+            self._frame_bytes += size
+        self._frames.move_to_end(key)
+        cr.save()
+        cr.identity_matrix()
+        cr.set_source_surface(self._frames[key])
+        cr.paint()
+        cr.restore()
+        self._transform(cr, fit)
+        return fit
+
+    @staticmethod
+    def _transform(cr: cairo.Context, fit: tuple[float, float, float]) -> None:
         scale, ox, oy = fit
         cr.translate(ox, oy)
         cr.scale(scale, scale)
+
+    def _draw_direct(self, cr: cairo.Context, page: int, fit: tuple[float, float, float]) -> None:
+        cr.set_source_rgb(0, 0, 0)
+        cr.paint()
+        self._transform(cr, fit)
         self.paint(cr, page)
-        return fit
 
     def paint(self, cr: cairo.Context, page: int) -> None:
         """Paint the slide onto its own coordinate space (white paper, then the content), without fitting."""
@@ -137,15 +192,21 @@ class PdfDoc:
             if len(self._thumbs) >= THUMB_CACHE:
                 self._thumbs.pop(next(iter(self._thumbs)))
             surface = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
-            self.draw(cairo.Context(surface), page, width, height)
+            self._draw_direct(cairo.Context(surface), page, self.fit(page, width, height))
             self._thumbs[key] = surface
         return surface
 
     def texts(self) -> tuple[str, ...]:
         """Text of every slide, extracted once per file version."""
-        if self._texts is None:
-            self._texts = tuple(self._slide_text(i) for i in range(self.pages))
-        return self._texts
+        while not self.index_page():
+            pass
+        return tuple(self._texts)
+
+    def index_page(self) -> bool:
+        """Index at most one more slide, returning whether the text index is complete."""
+        if len(self._texts) < self.pages:
+            self._texts.append(self._slide_text(len(self._texts)))
+        return len(self._texts) == self.pages
 
     def _slide_text(self, page: int) -> str:
         poppler_page = self._doc.get_page(page)
@@ -196,13 +257,19 @@ class PdfDoc:
 
     def annotations(self) -> dict[int, list[str]]:
         """Text of the note annotations on each slide (zero-based page), read once per file version."""
-        if self._annotations is None:
-            self._annotations = {}
-            for page in range(self.pages):
-                texts = self._page_annotations(page)
-                if texts:
-                    self._annotations[page] = texts
+        while not self.scan_annotations():
+            pass
         return self._annotations
+
+    def scan_annotations(self) -> bool:
+        """Read at most one page of embedded notes and report completion."""
+        page = self._annotated_pages
+        if page < self.pages:
+            texts = self._page_annotations(page)
+            if texts:
+                self._annotations[page] = texts
+            self._annotated_pages += 1
+        return self._annotated_pages == self.pages
 
     def _page_annotations(self, page: int) -> list[str]:
         texts = []

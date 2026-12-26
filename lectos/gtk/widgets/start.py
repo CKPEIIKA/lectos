@@ -13,6 +13,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gdk, Gio, Gtk
 
 from lectos import state
+from lectos.gtk.panels.signals import Signals
 from lectos.i18n import tr
 from lectos.paths import NOTES_SUFFIXES, discover, notes_for, slides_for
 
@@ -89,6 +90,8 @@ class StartWindow(Adw.ApplicationWindow):
         self, app: Gtk.Application, on_start: Callable[[Path, Path | None], None], notes_names: Sequence[str] = ()
     ) -> None:
         super().__init__(application=app, title="lectos", default_width=460, default_height=420)
+        self._signals = Signals()
+        self._signals.until_close(self)
         self.on_start = on_start
         self.notes_names = notes_names
         self.notes: Path | None = None
@@ -104,7 +107,7 @@ class StartWindow(Adw.ApplicationWindow):
         )
         box.append(self.hint)
         action = Gio.SimpleAction.new("open", None)
-        action.connect("activate", lambda *_: self._choose())
+        self._signals.connect(action, "activate", lambda *_: self._choose())
         self.add_action(action)
         self.button = Gtk.Button(
             label=tr("Open…"), action_name="win.open", halign=Gtk.Align.CENTER, css_classes=["suggested-action", "pill"]
@@ -118,7 +121,7 @@ class StartWindow(Adw.ApplicationWindow):
         toolbar.add_top_bar(Adw.HeaderBar())
         self.set_content(toolbar)
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop.connect("drop", self._drop_files)
+        self._signals.connect(drop, "drop", self._drop_files)
         self.add_controller(drop)
 
     def _choose(self) -> None:

@@ -11,6 +11,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 from gi.repository import Adw, Gdk, Gtk
 
+from lectos.gtk.panels.signals import Signals
 from lectos.i18n import tr
 
 
@@ -25,15 +26,17 @@ class NotesEditor(Adw.Window):
             default_width=620,
             default_height=480,
         )
+        self._signals = Signals()
+        self._signals.until_close(self)
         self.on_save = on_save
         self.view = Gtk.TextView(
             monospace=True, wrap_mode=Gtk.WrapMode.WORD_CHAR, left_margin=12, right_margin=12, top_margin=8
         )
         self.view.get_buffer().set_text(text)
         save = Gtk.Button(label=tr("Save"), css_classes=["suggested-action"], tooltip_text=tr("Save (Ctrl+Enter)"))
-        save.connect("clicked", lambda _b: self.save())
+        self._signals.connect(save, "clicked", lambda _b: self.save())
         cancel = Gtk.Button(label=tr("Cancel"), tooltip_text=tr("Discard (Esc)"))
-        cancel.connect("clicked", lambda _b: self.close())
+        self._signals.connect(cancel, "clicked", lambda _b: self.close())
         bar = Adw.HeaderBar()
         bar.pack_start(cancel)
         bar.pack_end(save)
@@ -41,7 +44,7 @@ class NotesEditor(Adw.Window):
         toolbar.add_top_bar(bar)
         self.set_content(toolbar)
         keys = Gtk.EventControllerKey()
-        keys.connect("key-pressed", self._on_key)
+        self._signals.connect(keys, "key-pressed", self._on_key)
         self.add_controller(keys)
         self.view.grab_focus()
 

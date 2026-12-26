@@ -1,5 +1,7 @@
+import gc
 import os
 import shutil
+import weakref
 from pathlib import Path
 
 import cairo
@@ -203,11 +205,13 @@ def test_a_configured_blackout_screen_is_shown_only_during_blackout(rig, applica
 
 
 def test_the_window_projector_adapts_the_window(window) -> None:
+    window.present()
     proj = WindowProjector(window)
     proj.goto(3)
     proj.fullscreen(False)
     assert proj.is_fullscreen() is False
     assert proj.caps == GTK_CAPS
+    window.close()  # the audience window may already be closed when the session stops
     proj.stop()
 
 
@@ -316,7 +320,7 @@ def test_the_timers_reload_a_changed_pdf_and_save_what_changed(rig, tmp_path, mo
     refreshed = []
     rig.core.doc.refresh = lambda: refreshed.append(1) or True
     rig.console.dirty = True
-    app_module._start_timers(PDF, rig.core, rig.console)
+    sources = app_module._start_timers(PDF, rig.core, rig.console)
     GLib.timeout_add(150, lambda: False)
     ctx = GLib.MainContext.default()
     import time
@@ -324,6 +328,8 @@ def test_the_timers_reload_a_changed_pdf_and_save_what_changed(rig, tmp_path, mo
     end = time.monotonic() + 0.2
     while time.monotonic() < end:
         ctx.iteration(False)
+    for source in sources:
+        GLib.source_remove(source)
     assert refreshed
     assert saved
 
@@ -342,7 +348,9 @@ def test_without_slides_the_application_shows_the_start_window(monkeypatch, wait
     assert [type(w).__name__ for w in shown] == ["StartWindow"]
 
 
-def test_the_launcher_switches_to_other_slides_and_a_failing_projector_ends_it(rig, application, monkeypatch) -> None:
+def test_the_launcher_switches_to_other_slides_and_a_failing_projector_ends_it(
+    rig, application, monkeypatch, pump
+) -> None:
     launcher = app_module.Launcher(application, config.Options(), projector="none", windowed=True, monitor=None)
     launcher.show_start()
     start = next(w for w in application.get_windows() if isinstance(w, app_module.StartWindow))
@@ -355,6 +363,8 @@ def test_the_launcher_switches_to_other_slides_and_a_failing_projector_ends_it(r
     assert first.console.on_replace_slides == launcher.replace_slides
     assert first.console._open_files([PDF, EXAMPLES / "notes.md"])
     first.console._drop_dialog.emit("response", "replace")
+    assert launcher.session is first
+    pump()
     second = launcher.session
     assert second is not None and second is not first
     assert second.console.notes_file() == EXAMPLES / "notes.md"
@@ -367,7 +377,7 @@ def test_the_launcher_switches_to_other_slides_and_a_failing_projector_ends_it(r
     assert launcher.failure == ["no projector"]
 
 
-def test_a_dropped_pdf_replaces_the_deck_and_loads_its_adjacent_notes(application, pdf_maker) -> None:
+def test_a_dropped_pdf_replaces_the_deck_and_loads_its_adjacent_notes(application, pdf_maker, pump) -> None:
     launcher = app_module.Launcher(application, config.Options(), projector="none", windowed=True, monitor=None)
     launcher.begin(PDF, None)
     first = launcher.session
@@ -383,6 +393,8 @@ def test_a_dropped_pdf_replaces_the_deck_and_loads_its_adjacent_notes(applicatio
     assert launcher.session is first
     assert first.console._drop_files(None, files, 0, 0)
     first.console._drop_dialog.emit("response", "replace")
+    assert launcher.session is first
+    pump()
 
     second = launcher.session
     assert second is not None
@@ -479,3 +491,34 @@ def test_the_pointer_shows_what_the_mouse_will_do(pen) -> None:
     ink.tool.mouse_draw = False
     ink.notify()
     assert inp.area.get_cursor() is None
+
+
+def test_replaced_layout_and_session_are_collectible(application, pump) -> None:
+    launcher = app_module.Launcher(application, config.Options(), projector="gtk", windowed=True, monitor=None)
+    launcher.begin(PDF, None)
+    session = launcher.session
+    assert session is not None and isinstance(session.projector, WindowProjector)
+    console = session.console
+    console.execute("settings")
+    console._settings.close()
+    console.execute("help")
+    console.execute("main")
+    console.execute("layout wide")
+    console.execute("overview")
+    pump(0.1)
+    old_area = weakref.ref(console._stage_areas[0])
+    old_bar = weakref.ref(console._drawbar)
+    old_view = console.view.weak_ref()
+    console.execute("main")
+    console.execute("layout compact")
+    pump(0.2)
+    gc.collect()
+    released = old_area() is None and old_bar() is None
+    windows = [weakref.ref(item) for item in (console, session.projector.window, console.doc)]
+    session.finish()
+    del launcher, session, console
+    pump(0.4)
+    gc.collect()
+    assert released
+    assert old_view() is None
+    assert [ref() for ref in windows] == [None, None, None]

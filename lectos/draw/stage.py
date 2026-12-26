@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
+from threading import Event
 from typing import Protocol
 
 import cairo
@@ -116,13 +117,18 @@ class Stage:
         render.draw_strokes(cairo.Context(surface), self.ink.strokes(self.layer(page)), scale)
         surface.write_to_png(str(path))
 
-    def export_pdf(self, path: Path) -> int:
+    def export_pdf(self, path: Path, *, cancel: Event | None = None) -> int:
         """Write every slide with its ink to a new PDF (plus the chalkboard if it has ink); returns the page count."""
         first = self.doc.page_size(0)
-        surface = cairo.PDFSurface(str(path), *first)
+        with cairo.PDFSurface(str(path), *first) as surface:
+            return self._write_pages(surface, cancel)
+
+    def _write_pages(self, surface: cairo.PDFSurface, cancel: Event | None) -> int:
         cr = cairo.Context(surface)
         pages = 0
         for page in range(self.deck.pages):
+            if cancel is not None and cancel.is_set():
+                raise InterruptedError
             surface.set_size(*self.doc.page_size(page))
             self.doc.paint(cr, page)
             render.draw_strokes(cr, self.ink.strokes(slide_layer(page)), 1.0)
@@ -136,5 +142,4 @@ class Stage:
             cr.restore()
             cr.show_page()
             pages += 1
-        surface.finish()
         return pages

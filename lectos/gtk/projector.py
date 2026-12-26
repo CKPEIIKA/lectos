@@ -49,11 +49,16 @@ class ProjectorWindow(Gtk.ApplicationWindow):
         if self.standby is not None:
             overlay.add_overlay(self.standby)
         self.set_child(overlay)
-        InkInput(self.area, stage, ink, lambda: self.deck.page)
-        LinkInput(self.area, stage, ink, lambda: self.deck.page, on_page=self.deck.goto, on_uri=self._open_uri)
+        self._released = False
+        self._pen = InkInput(self.area, stage, ink, lambda: self.deck.page)
+        self._links = LinkInput(
+            self.area, stage, ink, lambda: self.deck.page, on_page=self.deck.goto, on_uri=self._open_uri
+        )
         keys = Gtk.EventControllerKey()
         keys.connect("key-pressed", lambda _c, keyval, *_: self._on_key(keyval))
         self.add_controller(keys)
+        self._keys = keys
+        self.connect("close-request", self._release)
         self.deck.subscribe(self._on_deck)
         ink.subscribe(self.area.queue_draw)
 
@@ -67,7 +72,7 @@ class ProjectorWindow(Gtk.ApplicationWindow):
         """The configured blackout screen, shown over the slide; None means plain black."""
         if not blackout.custom:
             return None
-        css = Gtk.CssProvider()
+        self._css = css = Gtk.CssProvider()
         css.load_from_string(
             f".lectos-standby {{ background: {blackout.background}; }}"
             f".lectos-standby label {{ color: {blackout.text_color}; font-size: 48px; }}"
@@ -82,6 +87,22 @@ class ProjectorWindow(Gtk.ApplicationWindow):
         if blackout.text:
             box.append(Gtk.Label(label=blackout.text, vexpand=not blackout.image, margin_bottom=24, wrap=True))
         return box
+
+    def destroy(self) -> None:
+        self._release(self)
+        super().destroy()
+
+    def _release(self, _window: Gtk.Window) -> bool:
+        if self._released:
+            return False
+        self._released = True
+        self.area.set_draw_func(None)
+        self._pen.release()
+        self._links.release()
+        self.remove_controller(self._keys)
+        if self.standby is not None:
+            Gtk.StyleContext.remove_provider_for_display(self.get_display(), self._css)
+        return False
 
     def _on_deck(self) -> None:
         if self.standby is not None:
@@ -143,4 +164,4 @@ class WindowProjector:
 
     def stop(self) -> None:
         """Close the window."""
-        self.window.close()
+        self.window.destroy()

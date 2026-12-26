@@ -48,6 +48,9 @@ command installs `lectos` and `lectos-tui` into `~/.local/bin` and the man pages
 ./scripts/install.sh
 ```
 
+The script checks GTK imports before installation. Set `LECTOS_PYTHON` to choose another Python for a new
+installation. Updates reuse the existing pipx interpreter. For a terminal-only install, use the pipx command above.
+
 For development, install `uv` and run:
 
 ```bash
@@ -108,6 +111,7 @@ projector. With two monitors, the GTK projector opens fullscreen on the last one
 
 ## SEE ALSO
 
+- [Performance and release checks](docs/performance.md) — benchmarks, installation and dual displays.
 - [User guide](docs/usage.md) — layouts, notes, drawing, configuration, and screenshots.
 - [lectos(1)](man/lectos.1), [lectos-tui(1)](man/lectos-tui.1) — command-line reference; read locally with `man -l man/lectos.1`.
 - [TODO](docs/TODO.md), [DONE](docs/DONE.md) — backlog and completion history.

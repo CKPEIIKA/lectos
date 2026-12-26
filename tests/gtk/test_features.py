@@ -291,7 +291,7 @@ def test_the_default_name_of_an_exported_layer_names_the_slide_or_board(rig, mon
 
 # ---- look ----
 def test_overview_tiles_keep_their_height_and_the_timer_has_room(rig) -> None:
-    assert rig.console.flow.get_valign() == Gtk.Align.START
+    assert rig.console.overview.grid.get_valign() == Gtk.Align.START
     assert "lectos-timer" in rig.console.timer_button.get_css_classes()
 
 
@@ -368,7 +368,7 @@ def test_notes_pages_follow_the_options(build_rig, pdf_maker) -> None:
 
 
 def test_the_launcher_uses_pdf_annotations_as_notes_and_warns_about_zathura(
-    application, pdf_maker, monkeypatch
+    application, pdf_maker, monkeypatch, pump
 ) -> None:
     from lectos import config
     from lectos.gtk import app as app_module
@@ -383,6 +383,7 @@ def test_the_launcher_uses_pdf_annotations_as_notes_and_warns_about_zathura(
 
     launcher = app_module.Launcher(application, config.Options(), projector="none", windowed=True, monitor=None)
     launcher.begin(annotated, None)
+    pump()
     assert isinstance(current(launcher).console.notes, AnnotationNotes)
     current(launcher).finish()
     plain = pdf_maker([{}], name="p.pdf")
@@ -503,7 +504,7 @@ def test_zoom_magnifies_the_audience_and_is_gated_by_the_projector(rig, plain) -
     assert "not supported" in plain.console.last_message
 
 
-def test_the_overview_shows_the_time_spent_on_each_slide(rig, monkeypatch) -> None:
+def test_the_overview_shows_the_time_spent_on_each_slide(rig, monkeypatch, pump) -> None:
     c = rig.console
     clock = [1000.0]
     monkeypatch.setattr("lectos.gtk.console.time.time", lambda: clock[0])
@@ -512,12 +513,15 @@ def test_the_overview_shows_the_time_spent_on_each_slide(rig, monkeypatch) -> No
     c.execute("next")
     clock[0] += 5
     c.execute("timer")
+    c.present()
     c.show_overview()
-    assert c._thumb_labels[0].get_label() == "1  1:15"
-    assert c._thumb_labels[1].get_label() == "2  0:05"
-    assert c._thumb_labels[2].get_label() == "3"
+    pump(0.1)
+    labels = {page: label for label, page in c.overview.labels.items()}
+    assert labels[0].get_label() == "1  1:15"
+    assert labels[1].get_label() == "2  0:05"
+    assert labels[2].get_label() == "3"
     c.execute("slide-times off")
-    assert c._thumb_labels[0].get_label() == "1"
+    assert labels[0].get_label() == "1"
     c.execute("slide-times on")
     c._tick()  # an open overview keeps up
     clock[0] += 1
@@ -574,3 +578,74 @@ def test_the_palette_and_notes_names_can_be_changed_and_are_remembered(rig, buil
     assert c.notes_names == ()
     assert "palette" not in c.snapshot()
     assert "notes_names" not in c.snapshot()
+
+
+def test_long_deck_recycles_tiles_and_search_yields(build_rig, pdf_maker, pump) -> None:
+    c = build_rig(pdf=pdf_maker([{}] * 500), notes=False).console
+    c.present()
+    c.show_overview()
+    pump(0.15)
+    assert c.overview.selection.get_n_items() == 500
+    assert 0 < len(c.overview.labels) < 500
+    c.overview.selection.set_selected(499)
+    assert (c.deck.view, c.deck.page) == (499, 0)
+    c.execute("main")
+    c.execute("search page 500")
+    assert not c.hits
+    c.execute("main")
+    pump()
+    assert not c.hits
+    c.execute("search page 500")
+    pump()
+    assert [hit.index for hit in c.hits] == [499]
+
+
+def test_split_pdf_annotation_scan_yields_and_respects_replacement(application, pdf_maker, tmp_path, pump) -> None:
+    from lectos.config import Options
+    from lectos.gtk.app import Launcher
+    from lectos.gtk.pdfdoc import AnnotationNotes
+
+    page = {**SPLIT_PAGE, "notes": [((10, 10, 30, 30), "embedded")]}
+    path = pdf_maker([page, page])
+    launcher = Launcher(application, Options(), projector="none", windowed=True, monitor=None)
+    launcher.begin(path, None)
+    session = launcher.session
+    assert session is not None
+    c = session.console
+    assert c.notes is None
+    c.poll_notes()
+    pump()
+    assert isinstance(c.notes, AnnotationNotes)
+    assert c.scroller is not None
+    assert c._sections[0].text.strip() == "embedded"
+    session.finish()
+    launcher.begin(path, None)
+    second = launcher.session
+    assert second is not None
+    new = tmp_path / "replacement.md"
+    new.write_text("<!-- slide: 1 -->\nother")
+    second.console._replace_notes(new)
+    pump()
+    assert second.console.notes_file() == new
+    second.finish()
+
+
+def test_reloading_during_annotation_scan_only_displays_new_notes(application, pdf_maker, pump) -> None:
+    import os
+
+    from lectos.config import Options
+    from lectos.gtk.app import Launcher
+
+    path = pdf_maker([{}, {}])
+    launcher = Launcher(application, Options(), projector="none", windowed=True, monitor=None)
+    launcher.begin(path, None)
+    session = launcher.session
+    assert session is not None
+    c = session.console
+    pdf_maker([{"notes": [((10, 10, 30, 30), "updated")]}])
+    os.utime(path, ns=(4, 4))
+    assert c.doc.refresh()
+    c.deck.set_pages(c.doc.pages)
+    pump()
+    assert c._sections[0].text.strip() == "updated"
+    session.finish()

@@ -1027,3 +1027,9 @@ msgstr "PDF, Notizen (.md oder .tex), beide Dateien oder einen Ordner öffnen."
 
 msgid "Open slides, notes, or a folder."
 msgstr "Folien, Notizen oder einen Ordner öffnen."
+
+msgid "Exporting PDF…"
+msgstr "PDF wird exportiert…"
+
+msgid "Slides changed. Export again after reload."
+msgstr "Folien wurden geändert. Nach dem Neuladen erneut exportieren."

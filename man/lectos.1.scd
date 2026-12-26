@@ -50,7 +50,7 @@ driven over D-Bus) or *none*. *lectos-tui* starts the terminal console with Zath
 	Keep the GTK projector window windowed. It is fullscreen on the last monitor when there are several.
 
 *--monitor* _N_
-	Monitor index for the GTK projector window.
+	Zero-based monitor index for the GTK projector window. With multiple outputs, *F* requests a different monitor for the fullscreen console.
 
 *--fullscreen*
 	Start the projector fullscreen.
@@ -94,6 +94,8 @@ in the terminal console:
 	quick drawing layout, edit this slide's notes, settings window
 
 Every button and menu entry is also a command, for example *:target 1h30*, *:color red*, *:clear-all*, *:export*, *:panel strip off*, *:export-ink*.
+
+*:export* runs in the background. Wait for completion before switching presentations or quitting.
 
 # FILES
 

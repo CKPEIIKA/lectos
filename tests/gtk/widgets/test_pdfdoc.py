@@ -129,3 +129,66 @@ def test_reloading_forgets_links_and_looks_at_the_pages_again(pdf_maker) -> None
     assert doc.refresh() is True
     assert doc.notes_side == "right"  # the deck was rebuilt with notes pages
     assert doc.links(0) == []
+
+
+def test_failed_reload_retries_the_same_timestamp(pdf_maker) -> None:
+    path = pdf_maker([{}])
+    doc = PdfDoc(path)
+    path.write_bytes(b"%PDF-1.5 truncated")
+    os.utime(path, ns=(2, 2))
+    assert not doc.refresh()
+    pdf_maker([{}, {}])
+    os.utime(path, ns=(2, 2))
+    assert doc.refresh()
+    assert doc.pages == 2
+
+
+def test_repeated_draws_reuse_the_slide_until_reload(pdf_maker, monkeypatch) -> None:
+    path = pdf_maker([{}])
+    doc = PdfDoc(path)
+    calls = []
+    paint = doc.paint
+
+    def counted(cr, page):
+        calls.append(page)
+        paint(cr, page)
+
+    monkeypatch.setattr(doc, "paint", counted)
+
+    def draw(cr, w, h):
+        doc.draw(cr, 0, w, h)
+
+    assert pixels(draw) == pixels(draw)
+    assert calls == [0]
+    pixels(draw, 300)
+    pixels(draw)
+    assert calls == [0, 0]
+    os.utime(path, ns=(5, 5))
+    assert doc.refresh()
+    pixels(draw)
+    assert calls == [0, 0, 0]
+
+
+def test_frame_budget_zoom_and_hidpi_preserve_direct_rendering(pdf_maker, monkeypatch) -> None:
+    from lectos.gtk import pdfdoc
+
+    doc = PdfDoc(pdf_maker([{}, {}]))
+
+    def draw(page, zoom=1):
+        surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, 400, 200)
+        surface.set_device_scale(2, 2)
+        cr = cairo.Context(surface)
+        cr.translate(20 * (1 - zoom), 10 * (1 - zoom))
+        cr.scale(zoom, zoom)
+        doc.draw(cr, page, 200, 100)
+        return bytes(surface.get_data()), cr.get_matrix()
+
+    monkeypatch.setattr(pdfdoc, "FRAME_BYTES", 400 * 200 * 4)
+    first = draw(0)
+    zoomed = draw(0, 2)
+    assert first != zoomed
+    assert draw(1) != first
+    assert len(doc._frames) == 1
+    monkeypatch.setattr(pdfdoc, "FRAME_BYTES", 1)
+    assert draw(0) == first
+    assert draw(0, 2) == zoomed

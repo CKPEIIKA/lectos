@@ -49,7 +49,7 @@ def test_a_notes_file_that_breaks_is_reported_and_retried(build_rig, tmp_path, p
     assert c.last_message == "cannot parse the notes"
 
 
-def test_replacing_notes_uses_the_dropped_markdown_file_and_keeps_the_old_file(build_rig, tmp_path) -> None:
+def test_replacing_notes_uses_the_dropped_markdown_file_and_keeps_the_old_file(build_rig, tmp_path, pump) -> None:
     old = tmp_path / "old.md"
     old.write_text("old notes")
     replacement = tmp_path / "replacement.md"
@@ -68,6 +68,7 @@ def test_replacing_notes_uses_the_dropped_markdown_file_and_keeps_the_old_file(b
     assert c._notes_generation == generation + 1
     assert c._math_ready({}, generation) is False
     assert "new notes" in shown
+    pump()
     assert any(hit.kind == "notes" for hit in c.hits)
     assert old.read_text() == "old notes"
     assert c.last_message == "notes replaced with replacement.md"
@@ -237,6 +238,8 @@ def test_unchanged_notes_are_not_reloaded_and_known_formulas_show_their_image(ri
     assert formulas
     c._textures = dict.fromkeys(formulas, texture)
     c._rebuild_notes()
+    c.destroy()
+    assert c.buffer.get_char_count() == 0
 
 
 def test_unusable_dropped_notes_leave_current_notes_intact(build_rig, tmp_path) -> None:

@@ -10,6 +10,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
+from lectos.gtk.panels.signals import Signals
 from lectos.i18n import noop, tr
 from lectos.model import layout as layouts
 from lectos.model.ink import COLORS
@@ -71,12 +72,14 @@ class SettingsWindow(Adw.Window):
 
     def __init__(self, host: SettingsHost, parent: Gtk.Window) -> None:
         super().__init__(title=tr("Settings"), transient_for=parent, modal=True, default_width=460, default_height=640)
+        self._signals = Signals()
+        self._signals.until_close(self)
         self.host = host
         self._syncing = False
         self._notes_shown = ""
         self.panel_rows = {name: self._switch(tr(title), "", f"panel {name}") for name, title in PANEL_TITLES.items()}
         self.layout_row = Adw.ComboRow(title=tr("Layout"), model=Gtk.StringList.new([tr(t) for _, t in LAYOUT_TITLES]))
-        self.layout_row.connect("notify::selected", self._layout_chosen)
+        self._signals.connect(self.layout_row, "notify::selected", self._layout_chosen)
         self.previous_row = self._spin(tr("Slides before the current one"), 0, layouts.MAX_PREVIOUS, "previous")
         self.upcoming_row = self._spin(tr("Slides after the current one"), 0, layouts.MAX_UPCOMING, "upcoming")
         self.target_row = self._spin(tr("Lecture length (minutes)"), 1, MAX_TARGET_MIN, "target")
@@ -84,13 +87,13 @@ class SettingsWindow(Adw.Window):
         self.zoom_row = Adw.SpinRow.new_with_range(MIN_ZOOM, MAX_ZOOM, 0.5)
         self.zoom_row.set_title(tr("Zoom factor"))
         self.zoom_row.set_digits(1)
-        self.zoom_row.connect("notify::value", lambda r, _p: self._zoomed(r.get_value()))
+        self._signals.connect(self.zoom_row, "notify::value", lambda r, _p: self._zoomed(r.get_value()))
         self.palette_rows = {c: Adw.SwitchRow(title=tr(c)) for c in COLORS}  # read together by ``_palette_chosen``
         for row in self.palette_rows.values():
-            row.connect("notify::active", lambda _r, _p: self._palette_chosen())
+            self._signals.connect(row, "notify::active", lambda _r, _p: self._palette_chosen())
         self.notes_row = Adw.EntryRow(title=tr("Notes file names (separated by spaces)"))
         self.notes_row.set_show_apply_button(True)
-        self.notes_row.connect("apply", lambda r: self._notes_named(r.get_text()))
+        self._signals.connect(self.notes_row, "apply", lambda r: self._notes_named(r.get_text()))
         page = Adw.PreferencesPage()
         for title, rows in (
             (tr("Show on screen"), self.panel_rows.values()),
@@ -110,13 +113,13 @@ class SettingsWindow(Adw.Window):
 
     def _switch(self, title: str, subtitle: str, command: str) -> Adw.SwitchRow:
         row = Adw.SwitchRow(title=title, subtitle=subtitle)
-        row.connect("notify::active", lambda r, _p: self._toggled(command, r.get_active()))
+        self._signals.connect(row, "notify::active", lambda r, _p: self._toggled(command, r.get_active()))
         return row
 
     def _spin(self, title: str, low: int, high: int, command: str) -> Adw.SpinRow:
         row = Adw.SpinRow.new_with_range(low, high, 1)
         row.set_title(title)
-        row.connect("notify::value", lambda r, _p: self._spun(command, round(r.get_value())))
+        self._signals.connect(row, "notify::value", lambda r, _p: self._spun(command, round(r.get_value())))
         return row
 
     def _toggled(self, command: str, active: bool) -> None:

@@ -13,3 +13,11 @@ def test_find_matches_notes_and_slides_case_insensitively() -> None:
 def test_find_empty_query_and_cap() -> None:
     assert find("  ", ["a"], []) == []
     assert len(find("a", ["a" * 500], [])) == MAX_HITS
+
+
+def test_search_stops_at_the_limit_without_visiting_later_slides() -> None:
+    class Unreadable(list[str]):
+        def __getitem__(self, index):
+            raise AssertionError("unnecessary scan")
+
+    assert len(find("x", Unreadable(["later"]), [(1, "x" * MAX_HITS)])) == MAX_HITS

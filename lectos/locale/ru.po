@@ -1027,3 +1027,9 @@ msgstr "Откройте PDF, заметки (.md или .tex), оба файл�
 
 msgid "Open slides, notes, or a folder."
 msgstr "Открыть слайды, заметки или папку."
+
+msgid "Exporting PDF…"
+msgstr "Экспорт PDF…"
+
+msgid "Slides changed. Export again after reload."
+msgstr "Слайды изменились. Повторите экспорт после перезагрузки."

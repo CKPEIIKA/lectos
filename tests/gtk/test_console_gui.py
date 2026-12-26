@@ -12,6 +12,7 @@ from gi.repository import Adw, Gdk, Gio, Gtk
 
 from lectos import config
 from lectos.control import commands
+from lectos.gtk.panels import menus
 from lectos.model import header
 
 pytestmark = [
@@ -59,7 +60,7 @@ def walk(model: Gio.MenuModel):
 
 
 def test_every_menu_entry_points_at_a_registered_action(console) -> None:
-    entries = list(walk(console._menu_model()))
+    entries = list(walk(menus.model()))
     assert len(entries) > 40
     for label, detailed in entries:
         assert detailed.startswith("win."), label
@@ -68,7 +69,7 @@ def test_every_menu_entry_points_at_a_registered_action(console) -> None:
 
 
 def test_the_menu_bar_offers_the_same_actions_under_file_to_help(console) -> None:
-    bar = console._menu_model(bar=True)
+    bar = console.menubar.get_menu_model()
     titles = [bar.get_item_attribute_value(i, "label").get_string() for i in range(bar.get_n_items())]
     assert titles == ["File", "Go", "Audience", "Tools", "View", "Help"]
     entries = list(walk(bar))
@@ -150,9 +151,10 @@ def test_layout_commands_and_gating(console) -> None:
     assert console.stack.get_visible_child_name() == "main"
 
 
-def test_search_panel_keeps_the_slides_visible(console) -> None:
+def test_search_panel_keeps_the_slides_visible(console, pump) -> None:
     console.execute("main")
     console.execute("search lectos")
+    pump()
     assert console.search_revealer.get_reveal_child() is True
     assert console.stack.get_visible_child_name() == "main"  # the slides and notes are still there
     assert console.hits
@@ -176,25 +178,24 @@ def test_grid_click_looks_double_click_goes_and_cancel_restores(console) -> None
     start, projected = deck.view, deck.page
     console.execute("overview")
     assert console.stack.get_visible_child_name() == "overview"
-    console.flow.select_child(console.flow.get_child_at_index(5))  # a single click
+    console.overview.selection.set_selected(5)  # a single click
     assert (deck.view, deck.page) == (5, projected)  # looked at, projector untouched
     console.execute("overview")  # the button again: cancel
     assert console.stack.get_visible_child_name() == "main"
     assert deck.view == start  # previous condition restored
     console.execute("overview")
-    child = console.flow.get_child_at_index(6)
-    console.flow.select_child(child)
-    console.flow.emit("child-activated", child)  # a double click
+    console.overview.selection.set_selected(6)
+    console.overview.grid.emit("activate", 6)  # a double click
     assert console.stack.get_visible_child_name() == "main"
     assert (deck.view, deck.page) == (6, 6)
     console.execute("overview")
-    console.flow.select_child(console.flow.get_child_at_index(1))
+    console.overview.selection.set_selected(1)
     console.execute("main")  # Escape
     assert deck.view == 6
 
 
 def test_menu_is_grouped_into_submenus(console) -> None:
-    model = console._menu_model()
+    model = menus.model()
     top_leaves, submenus = 0, []
     for i in range(model.get_n_items()):
         section = model.get_item_link(i, "section")
@@ -239,7 +240,7 @@ def test_console_in_russian(tmp_path_factory: pytest.TempPathFactory) -> None:
         window = ConsoleWindow(
             app, core.stage, doc=core.doc, projector=Projector(), notes=None, options=config.Options()
         )
-        model = window._menu_model()
+        model = menus.model()
         labels = []
         for i in range(model.get_n_items()):
             section = model.get_item_link(i, "section")

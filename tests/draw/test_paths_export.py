@@ -133,3 +133,12 @@ def test_the_drawing_layer_alone_is_written_as_a_transparent_png(tmp_path: Path)
     assert surface.get_width() >= 1920
     data = bytes(surface.get_data())
     assert any(data[3::4]) and not all(data[3::4])  # some pixels drawn, the rest transparent
+
+
+def test_pdf_export_observes_cancellation_between_pages(tmp_path: Path) -> None:
+    from threading import Event
+
+    cancelled = Event()
+    cancelled.set()
+    with pytest.raises(InterruptedError):
+        Stage(FakeDoc(), Deck(2), Ink()).export_pdf(tmp_path / "cancelled.pdf", cancel=cancelled)

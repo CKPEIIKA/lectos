@@ -44,7 +44,7 @@ def test_dropping_one_local_supported_file_requests_confirmation(rig, pdf_maker,
     assert requested == [(pdf, True, None), (notes, False, None), (pdf, True, None), (pdf, True, notes)]
 
 
-def test_drop_confirmation_replaces_only_after_acceptance(rig, pdf_maker) -> None:
+def test_drop_confirmation_replaces_only_after_acceptance(rig, pdf_maker, pump) -> None:
     c = rig.console
     pdf = pdf_maker([{}], name="replacement.pdf")
     opened = []
@@ -61,6 +61,8 @@ def test_drop_confirmation_replaces_only_after_acceptance(rig, pdf_maker) -> Non
 
     c._confirm_drop(pdf, slides=True)
     c._drop_dialog.emit("response", "replace")
+    assert opened == []  # never destroy the console during GTK response dispatch
+    pump()
     assert opened == [(pdf, None)]
 
 
@@ -284,7 +286,7 @@ def test_console_fullscreen_can_be_requested_both_ways(rig) -> None:
 
 
 # ---- search, help, hits ----
-def test_search_results_name_their_kind_and_no_hits_say_so(build_rig, tmp_path) -> None:
+def test_search_results_name_their_kind_and_no_hits_say_so(build_rig, tmp_path, pump) -> None:
     from conftest import EXAMPLES  # the examples folder
 
     c = build_rig(caps=True, notes=EXAMPLES / "notes.md").console
@@ -295,12 +297,14 @@ def test_search_results_name_their_kind_and_no_hits_say_so(build_rig, tmp_path) 
         ("display equation", "Notes (slide 3)"),
     ):
         entry.set_text(text)
-        c._run_search(entry)
+        entry.emit("activate")
+        pump()
         row = c.results.get_row_at_index(0)
         assert title in {r.get_title() for r in (c.results.get_row_at_index(i) for i in range(len(c.hits)))}, text
         assert row is not None
     entry.set_text("zzzzzzzzzz")
-    c._run_search(entry)
+    entry.emit("activate")
+    pump()
     assert c.results.get_row_at_index(0).get_title() == "No matches"
 
 
@@ -314,23 +318,26 @@ def test_the_help_page_can_be_rebuilt_and_starts_typing_a_command(rig) -> None:
     assert c.cmd.get_text() == ":goto "
 
 
-def test_picking_hits_moves_the_view_or_scrolls_the_notes(rig) -> None:
+def test_picking_hits_moves_the_view_or_scrolls_the_notes(rig, pump) -> None:
     c = rig.console
     c.hits = []
     c.show_hit(0)  # nothing to show
     c.execute("search carbuncle")
     c.execute("search lectos")
+    pump()
     assert c.hits
     c._pick_hit(99)  # out of range: ignored
     c._pick_hit(0)
     c.execute("search instability")
+    pump()
     c.hits = [h for h in c.hits if h.kind == "slide"] or c.hits
     c.show_hit(len(c.hits) + 2)  # wraps around
 
 
-def test_a_note_hit_previews_its_slide_without_moving_the_projector(rig) -> None:
+def test_a_note_hit_previews_its_slide_without_moving_the_projector(rig, pump) -> None:
     c = rig.console
     c.execute("search Roe")
+    pump()
     note_hit = next(i for i, h in enumerate(c.hits) if h.kind == "notes" and h.slide)
     page = c.deck.page
     c.show_hit(note_hit)
@@ -389,14 +396,17 @@ def test_drawing_flags_announce_themselves(rig) -> None:
     assert c.last_message == "pen"
 
 
-def test_export_writes_a_pdf_and_reports_failures(rig, tmp_path) -> None:
+def test_export_writes_a_pdf_and_reports_failures(rig, tmp_path, wait_for) -> None:
     c = rig.console
     target = tmp_path / "out.pdf"
     c.execute(f"export {target}")
+    assert c.last_message == "Exporting PDF…"
+    c.execute(f"export {target}")
+    assert wait_for(lambda: c.last_message.startswith("wrote "))
     assert target.read_bytes().startswith(b"%PDF-")
     assert c.last_message.startswith("wrote ")
     c.execute(f"export {tmp_path / 'missing-dir' / 'out.pdf'}")
-    assert c.last_message.startswith("export failed:")
+    assert wait_for(lambda: c.last_message.startswith("export failed:"))
 
 
 def test_help_for_one_command_and_the_full_page(rig) -> None:
@@ -468,3 +478,145 @@ def test_scrolling_the_notes_stays_inside_the_document(rig) -> None:
     c._scroll(2)
     c._scroll(-10_000)
     assert adjustment.get_value() == adjustment.get_lower()
+
+
+def test_queued_switch_is_cancelled_on_close(rig, pdf_maker, pump) -> None:
+    c = rig.console
+    opened = []
+    c.on_replace_slides = lambda path, notes: opened.append(path)
+    c._confirm_drop(pdf_maker([{}]), slides=True)
+    c._drop_dialog.emit("response", "replace")
+    c.destroy()
+    pump()
+    assert not opened
+    c._draw_thumb(cairo.Context(cairo.ImageSurface(cairo.FORMAT_RGB24, 1, 1)), 999, 1, 1)
+
+
+def test_export_rejects_a_changed_pdf(build_rig, pdf_maker, tmp_path, wait_for) -> None:
+    c = build_rig(pdf=pdf_maker([{}]), notes=False).console
+    pdf_maker([{}, {}])
+    c.execute(f"export {tmp_path / 'out.pdf'}")
+    assert wait_for(lambda: "Slides changed" in c.last_message)
+    assert not (tmp_path / "out.pdf").exists()
+
+
+def test_close_during_export_discards_the_incomplete_file(rig, tmp_path, monkeypatch, wait_for) -> None:
+    from threading import Event
+
+    from lectos.draw.stage import Stage
+
+    entered, resume = Event(), Event()
+
+    def delayed(self, path, *, cancel):
+        path.write_bytes(b"partial")
+        entered.set()
+        assert resume.wait(5)
+        assert cancel.is_set()
+        return 1
+
+    monkeypatch.setattr(Stage, "export_pdf", delayed)
+    c = rig.console
+    c.execute(f"export {tmp_path / 'out.pdf'}")
+    assert entered.wait(5)
+    c.destroy()
+    resume.set()
+    assert wait_for(lambda: not list(tmp_path.glob(".lectos-*")))
+    assert not (tmp_path / "out.pdf").exists()
+
+
+def test_late_export_notification_is_ignored_after_close(rig) -> None:
+    from gi.repository import GLib
+
+    c = rig.console
+    GLib.source_remove(c._tick_source)
+    c.destroy()
+    before = c.last_message
+    assert not c._export._finished("late")
+    assert c.last_message == before
+
+
+def test_stale_grid_tile_skips_a_removed_page(rig) -> None:
+    surface, cr = canvas()
+    rig.console.overview._draw(None, cr, 200, 120, rig.core.doc.pages)
+    assert not has_ink(surface)
+
+
+def test_fullscreen_console_avoids_the_projector_monitor(rig, monkeypatch) -> None:
+    from lectos.gtk.projector import ProjectorWindow, WindowProjector
+
+    console = rig.console
+    audience, presenter = object(), object()
+    window = ProjectorWindow(console.get_application(), console.stage, console.ink, audience, console.options.blackout)
+    console.projector = WindowProjector(window)
+    chosen = []
+    monkeypatch.setattr(console, "fullscreen_on_monitor", chosen.append)
+    monkeypatch.setattr(console.get_display(), "get_monitors", lambda: [audience, presenter])
+    console.execute("fullscreen on")
+    assert chosen == [presenter]
+    monkeypatch.setattr(console, "fullscreen", lambda: chosen.append(None))
+    monkeypatch.setattr(console.get_display(), "get_monitors", lambda: [audience])
+    console.execute("fullscreen on")
+    monkeypatch.setattr(console.get_display(), "get_monitors", lambda: [presenter])
+    console.execute("fullscreen on")
+    assert chosen == [presenter, None, None]
+    window.destroy()
+
+
+def test_pdf_export_to_a_drive_without_hardlinks(rig, tmp_path, monkeypatch, wait_for) -> None:
+    import errno
+    from pathlib import Path
+
+    def unsupported(*_args):
+        raise OSError(errno.EOPNOTSUPP, "no hard links")
+
+    monkeypatch.setattr(Path, "hardlink_to", unsupported)
+    target = tmp_path / "out.pdf"
+    target.write_bytes(b"keep")
+    c = rig.console
+    c.execute(f"export {target}")
+    assert wait_for(lambda: c.last_message != "Exporting PDF…")
+    assert target.read_bytes() == b"keep"
+    assert c.last_message.startswith("wrote ")
+    assert (tmp_path / "out-2.pdf").read_bytes().startswith(b"%PDF-")
+
+
+def test_pdf_publication_never_replaces_a_competing_file_and_cleans_failed_copies(tmp_path, monkeypatch) -> None:
+    import errno
+    import shutil
+    from pathlib import Path
+
+    from lectos.gtk.panels.export import publish
+
+    source = tmp_path / "source"
+    target = tmp_path / "target"
+    source.write_bytes(b"finished")
+    target.write_bytes(b"keep")
+    with pytest.raises(FileExistsError):
+        publish(source, target)
+
+    def unsupported(*_args):
+        raise OSError(errno.EPERM, "no links")
+
+    def fail(_source, output):
+        output.write(b"partial")
+        raise OSError("full")
+
+    monkeypatch.setattr(Path, "hardlink_to", unsupported)
+    monkeypatch.setattr(shutil, "copyfileobj", fail)
+    with pytest.raises(FileExistsError):
+        publish(source, target)
+    assert target.read_bytes() == b"keep"
+    fresh = tmp_path / "fresh"
+    with pytest.raises(OSError, match="full"):
+        publish(source, fresh)
+    assert not fresh.exists()
+
+
+def test_closed_console_releases_slide_and_thumbnail_pixels(rig) -> None:
+    c = rig.console
+    _surface, cr = canvas()
+    c.doc.draw(cr, 0, 200, 120)
+    c.doc.thumbnail(0, 40, 30)
+    assert c.doc._frames and c.doc._thumbs
+    c.destroy()
+    assert not c.doc._frames and not c.doc._thumbs

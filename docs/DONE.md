@@ -2,6 +2,20 @@
 
 Completed work only. Record meaningful outcomes and validation evidence, newest first.
 
+## 2026-12-26 — GTK session lifetime
+
+- Disconnected native callbacks and cursor subscriptions on layout replacement, released overview tiles and projector styles, and cleared the read-only notes buffer at shutdown. The regression test checks collection of the previous drawing area, toolbar, native text view, console, projector and document.
+- Peak RSS in the [65-switch test](performance.md#deck-replacement-and-memory) held at 239 MiB from switch 31 through 65. Cache cleanup alone reached 442 MiB at switch 31.
+- Confirmed the header's `goto` entry accepts slide numbers. Removed its stale task and the completed shape and palette entries. Custom palette colours remain open.
+
+## 2026-12-26 — Pre-1.0 performance and reliability checks
+
+- Added bounded slide caching, a recycled overview grid, incremental annotation and text indexing, and cancellable background PDF export. Moved menu, overview and export code out of the console. Kept GTK, libadwaita and Poppler after the [dependency review and benchmarks](performance.md).
+- Deferred window removal during file replacement, disconnected stale theme callbacks, cleared caches on close and fixed reload retries after a partial write. Completed 65 pointer and deck replacement cycles under Xvfb. The intermittent native fault and memory growth remain under investigation.
+- Verified fullscreen separation for default and explicit monitor selections over 75 interaction cycles on two virtual Mutter outputs. A physical projector and stylus remain unverified.
+- Verified a clean install and in-place upgrade with pipx and uv in a temporary home. Built and installed the wheel separately and checked both launchers, GTK imports and translations.
+- Ruff, formatting and Ty passed. All 555 tests passed on Linux with 100% line and branch coverage, including headless PDF, console and projector checks.
+
 ## 2026-12-24 — One picker for slides, notes and folders
 
 - Simplified startup to one Open button. The console menu, Ctrl+O and :open use the same picker. Open This Folder uses the directory being browsed. GTK 4's deprecated FileChooserDialog supports this extra action.

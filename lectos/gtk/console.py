@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 import time
+import weakref
 from collections.abc import Callable
 from pathlib import Path
 
@@ -22,7 +23,12 @@ from lectos.control.keys import Vim
 from lectos.control.toolcmds import TOOL_FLAG_MESSAGES, Tools
 from lectos.draw.stage import Stage
 from lectos.gtk.inkinput import InkInput
-from lectos.gtk.pdfdoc import PdfDoc
+from lectos.gtk.panels import menus
+from lectos.gtk.panels.export import PdfExport
+from lectos.gtk.panels.overview import Overview
+from lectos.gtk.panels.signals import Signals
+from lectos.gtk.pdfdoc import AnnotationNotes, PdfDoc
+from lectos.gtk.projector import WindowProjector
 from lectos.gtk.widgets import css, start
 from lectos.gtk.widgets.drawbar import DrawBar
 from lectos.gtk.widgets.links import LinkInput, launch
@@ -40,7 +46,6 @@ from lectos.paths import discover, unique
 from lectos.projectors.projection import COMMAND_CAPS, Projector, apply_caps
 
 SCROLL_STEP = 60.0
-THUMB_W, THUMB_H = 200, 125
 SMALL_H = 130
 WIDE_ROW_H = 220
 WIDE_SLIDE_SHARE = 0.58
@@ -68,56 +73,6 @@ BANNERS = (  # (state, style class, title, button, command that turns it off); t
 COLOR_WORDS = (noop("red"), noop("yellow"), noop("green"), noop("blue"), noop("white"), noop("black"))  # for tr()
 BOARD_WORDS = (noop("chalk"), noop("ruled"), noop("grid"))  # board style names, shown through tr()
 SEARCH_PANEL_H = 260
-
-
-def _numbers(template: str, *values: int) -> tuple[tuple[str, str], ...]:
-    """Choices whose label is ``template`` with ``{n}`` replaced by the value when shown."""
-    return tuple((template, str(v)) for v in values)
-
-
-COLOR_CHOICES = (
-    (noop("Red"), "red"), (noop("Yellow"), "yellow"), (noop("Green"), "green"),
-    (noop("Blue"), "blue"), (noop("White"), "white"), (noop("Black"), "black"),
-)  # fmt: skip
-RADIO_MENUS = {  # action -> (submenu title, ((label, value), ...)); titles and labels are translated when shown
-    "target": (noop("Lecture length"), _numbers(noop("{n} minutes"), 30, 45, 60, 90, 120)),
-    "color": (noop("Pen colour"), COLOR_CHOICES),
-    "width": (noop("Pen width"), _numbers(noop("{n} px"), 2, 4, 8, 12, 20)),
-    "smooth": (
-        noop("Smoothing"),
-        ((noop("Off"), "0"), (noop("Low"), "1"), (noop("Medium"), "3"), (noop("High"), "5")),
-    ),
-    "shape": (
-        noop("Shape"),
-        (
-            (noop("Freehand"), "freehand"),
-            (noop("Line"), "line"),
-            (noop("Arrow"), "arrow"),
-            (noop("Rectangle"), "rect"),
-            (noop("Ellipse"), "ellipse"),
-        ),
-    ),
-    "eraser-size": (
-        noop("Eraser size"),
-        ((noop("Small"), "8"), (noop("Medium"), "14"), (noop("Large"), "30"), (noop("Huge"), "60")),
-    ),
-    "board-style": (
-        noop("Chalkboard background"),
-        (
-            (noop("Chalk"), "chalk"), (noop("Black"), "black"), (noop("White"), "white"),
-            (noop("Ruled"), "ruled"), (noop("Grid"), "grid"),
-        ),
-    ),
-    "laser-color": (noop("Colour"), COLOR_CHOICES[:5]),
-    "laser-size": (noop("Size"), _numbers(noop("{n} px"), 5, 9, 14, 22)),
-    "laser-style": (noop("Shape"), ((noop("Dot"), "dot"), (noop("Ring"), "ring"), (noop("Cross"), "cross"))),
-    "layout": (
-        noop("Layout"),
-        ((noop("Automatic"), "auto"), (noop("Compact"), "compact"), (noop("Wide"), "wide"), (noop("Drawing"), "draw")),
-    ),
-    "upcoming": (noop("Upcoming slides"), _numbers(noop("{n}"), 4, 8, 12, 16)),
-}  # fmt: skip
-
 ACCENT_RGB = (0.27, 0.53, 1.0)
 LIVE_RGB = (0.9, 0.15, 0.15)
 TICK_MS = 500
@@ -130,29 +85,6 @@ TAGS = {
     "hit": {"background": "#ffee0066"},
     "current": {"paragraph_background": "#4488ff22"},
 }
-
-
-def _menu_section(*entries: Gio.MenuItem | tuple[str, Gio.Menu]) -> Gio.Menu:
-    menu = Gio.Menu()
-    for entry in entries:
-        if isinstance(entry, tuple):
-            menu.append_submenu(*entry)
-        else:
-            menu.append_item(entry)
-    return menu
-
-
-def _menu_radios(action: str) -> tuple[str, Gio.Menu]:
-    title, choices = RADIO_MENUS[action]
-    items = (Gio.MenuItem.new(tr(label).format(n=value), f"win.{action}::{value}") for label, value in choices)
-    return tr(title), _menu_section(*items)
-
-
-def _menu_inline(menu: Gio.Menu, *action_names: str) -> None:
-    for action in action_names:  # radio choices shown directly under a heading
-        title, choices = RADIO_MENUS[action]
-        items = (Gio.MenuItem.new(tr(label).format(n=value), f"win.{action}::{value}") for label, value in choices)
-        menu.append_section(tr(title), _menu_section(*items))
 
 
 class ConsoleWindow(Adw.ApplicationWindow):
@@ -206,18 +138,23 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self._tick_source = GLib.timeout_add(TICK_MS, self._tick)
         self.connect("destroy", self._on_destroy)
         self.connect("close-request", lambda *_: self._on_destroy() or False)  # closing destroys it right after
-        self.poll_notes()
+        self._load_document_notes()
         self._on_deck()
 
     def _init_widget_state(self) -> None:
         """Bookkeeping for widgets and caches that are filled in while the window is built."""
+        self._signals = Signals()
+        self._layout_signals = Signals()
+        self._inputs: list[InkInput | LinkInput] = []
         self._toast: Adw.Toast | None = None
         self._banners: dict[str, Adw.Banner] = {}
         self._help_page: Gtk.Widget | None = None
         self._resize_pending = False
         self._overview_origin: int | None = None
-        self._overview_busy = False
-        self._thumb_labels: list[Gtk.Label] = []
+        self._index_source = 0
+        self._annotation_source = 0
+        self._document_version = self.doc.version
+        self._export = PdfExport(self.doc, self.stage, self.say)
         self._pane: dict[str, int] = {}
         self._sections: list[Section] = []
         self._textures: dict[mathimg.Formula, Gdk.Texture] = {}
@@ -253,7 +190,8 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self.main_holder = Gtk.Box(vexpand=True)
         self.stack = Gtk.Stack(vexpand=True)
         self.stack.add_named(self.main_holder, "main")
-        self.stack.add_named(self._build_overview(), "overview")
+        self.overview = Overview(self.doc, self.times, self.deck.peek, self._overview_pick)
+        self.stack.add_named(self.overview, "overview")
         self._install_actions()
         content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.append(self._build_banners())
@@ -262,23 +200,25 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self.toasts = Adw.ToastOverlay(child=content)
         toolbar = Adw.ToolbarView(content=self.toasts)
         toolbar.add_top_bar(self._build_header(options.header))
-        self.menubar = Gtk.PopoverMenuBar.new_from_model(self._menu_model(bar=True))
+        self.menubar = Gtk.PopoverMenuBar.new_from_model(menus.model(bar=True))
         self.menubar.set_visible(options.menubar)  # Alt shows and hides it
         toolbar.add_top_bar(self.menubar)
         toolbar.add_bottom_bar(self._build_footer())
         self._apply_status_visibility()
         self.set_content(toolbar)
         drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY)
-        drop.connect("drop", self._drop_files)
+        self._signals.connect(drop, "drop", self._drop_files)
         self.add_controller(drop)
         keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        keys.connect("key-pressed", self._on_key)
-        keys.connect("key-released", self._on_key_released)
+        self._signals.connect(keys, "key-pressed", self._on_key)
+        self._signals.connect(keys, "key-released", self._on_key_released)
         self.add_controller(keys)
         for prop in ("default-width", "fullscreened", "maximized"):
             self.connect(f"notify::{prop}", self._on_resized)
         self._apply_layout(force=True)
-        Adw.StyleManager.get_default().connect("notify::dark", lambda *_: GLib.timeout_add(250, self._recompile_math))
+        self._theme_handler = Adw.StyleManager.get_default().connect(
+            "notify::dark", lambda *_: GLib.timeout_add(250, self._recompile_math)
+        )
 
     def destroy(self) -> None:
         """Destroy the window; callbacks queued for it become no-ops."""
@@ -286,7 +226,20 @@ class ConsoleWindow(Adw.ApplicationWindow):
         super().destroy()
 
     def _on_destroy(self, *_args: object) -> None:
+        if not self._alive:
+            return
         self._alive = False
+        self.buffer.set_text("")  # release embedded formula images while the view is still attached
+        self._release_layout()
+        self._signals.clear()
+        self.overview.release()
+        self._export.cancel()
+        self.doc.clear_cache()
+        self._textures.clear()
+        if self._annotation_source:
+            GLib.source_remove(self._annotation_source)
+        self._cancel_index()
+        Adw.StyleManager.get_default().disconnect(self._theme_handler)
         if GLib.MainContext.default().find_source_by_id(self._tick_source) is not None:
             GLib.source_remove(self._tick_source)  # no ticks for a gone window
 
@@ -313,7 +266,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         for name, style_class, _title, button, command in BANNERS:
             banner = Adw.Banner(button_label=tr(button), revealed=False)
             banner.add_css_class(style_class)
-            banner.connect("button-clicked", lambda _b, cmd=command: self.execute(cmd))
+            self._signals.connect(banner, "button-clicked", lambda _b, cmd=command: self.execute(cmd))
             self._banners[name] = banner
             box.append(banner)
         return box
@@ -368,13 +321,14 @@ class ConsoleWindow(Adw.ApplicationWindow):
         item = header_items.ITEMS[name]
         icon = self._icon_name(item.icons)
         kwargs = {"icon_name": icon} if icon else {"label": item.label}
+        host = weakref.proxy(self)
         if item.toggle:
             button: Gtk.Button = Gtk.ToggleButton(tooltip_text=tr(item.tip), css_classes=["flat"], **kwargs)
-            button.connect("toggled", lambda b, n=name: self._toggled(n, b.get_active()))
+            button.connect("toggled", lambda b, n=name: host._toggled(n, b.get_active()))
             self._toggles[name] = button
         else:
             button = Gtk.Button(tooltip_text=tr(item.tip), css_classes=["flat"], **kwargs)
-            button.connect("clicked", lambda _b, cmd=item.command: self.execute(cmd))
+            button.connect("clicked", lambda _b, cmd=item.command: host.execute(cmd))
         cap = COMMAND_CAPS.get(item.command)
         if cap is not None and cap not in self.projector.caps:
             button.set_sensitive(False)
@@ -390,11 +344,11 @@ class ConsoleWindow(Adw.ApplicationWindow):
             self.goto_entry = Gtk.Entry(
                 width_chars=3, max_width_chars=3, placeholder_text="#", tooltip_text=tr("go to slide number")
             )
-            self.goto_entry.connect("activate", self._goto_entry)
+            self._signals.connect(self.goto_entry, "activate", self._goto_entry)
             return self.goto_entry
         if name == "menu":
             return Gtk.MenuButton(
-                icon_name="open-menu-symbolic", menu_model=self._menu_model(), tooltip_text=tr("Menu"), primary=True
+                icon_name="open-menu-symbolic", menu_model=menus.model(), tooltip_text=tr("Menu"), primary=True
             )
         return self.item_button(name)
 
@@ -409,7 +363,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
             css_classes=["flat", css.TIMER_CLASS],
             tooltip_text=tr("elapsed / time left; click to start or pause (t)"),
         )
-        self.timer_button.connect("clicked", lambda _b: self.execute("timer"))
+        self._signals.connect(self.timer_button, "clicked", lambda _b: self.execute("timer"))
         self.title_pos = Gtk.Label(css_classes=["monospace"], tooltip_text=tr("viewed slide / total"))
         return {"timer": self.timer_button, "slide": self.title_pos}.get(kind)
 
@@ -457,22 +411,24 @@ class ConsoleWindow(Adw.ApplicationWindow):
         )  # fmt: skip
         for name in plain:
             action = Gio.SimpleAction.new(name, None)
-            action.connect("activate", lambda _a, _p, cmd=name: self.execute(cmd))
+            self._signals.connect(action, "activate", lambda _a, _p, cmd=name: self.execute(cmd))
             self.add_action(action)
         for name, prefill in (("goto-prompt", ":goto "), ("target-prompt", ":target ")):
             prompt = Gio.SimpleAction.new(name, None)
-            prompt.connect("activate", lambda _a, _p, text=prefill: self._open_command(text))
+            self._signals.connect(prompt, "activate", lambda _a, _p, text=prefill: self._open_command(text))
             self.add_action(prompt)
         for name in flags:
             action = Gio.SimpleAction.new_stateful(name, None, GLib.Variant.new_boolean(False))
-            action.connect("activate", lambda _a, _p, n=name: self.execute(f"{n} {'off' if self._flag(n) else 'on'}"))
+            self._signals.connect(
+                action, "activate", lambda _a, _p, n=name: self.execute(f"{n} {'off' if self._flag(n) else 'on'}")
+            )
             self.add_action(action)
             self._flag_actions[name] = action
-        for name in RADIO_MENUS:
+        for name in menus.RADIO_MENUS:
             action = Gio.SimpleAction.new_stateful(
                 name, GLib.VariantType.new("s"), GLib.Variant.new_string(self._radio_value(name))
             )
-            action.connect("activate", lambda _a, p, n=name: self.execute(f"{n} {p.get_string()}"))
+            self._signals.connect(action, "activate", lambda _a, p, n=name: self.execute(f"{n} {p.get_string()}"))
             self.add_action(action)
             self._radio_actions[name] = action
         for name, cap in COMMAND_CAPS.items():
@@ -502,110 +458,11 @@ class ConsoleWindow(Adw.ApplicationWindow):
         if self._settings is not None:
             self._settings.sync()
 
-    @staticmethod
-    def _menu_item(label: str, action: str, accel: str = "") -> Gio.MenuItem:
-        item = Gio.MenuItem.new(label, f"win.{action}")
-        if accel:
-            item.set_attribute_value("accel", GLib.Variant.new_string(accel))  # display only: shown as a key hint
-        return item
-
-    def _menu_model(self, *, bar: bool = False) -> Gio.Menu:
-        """The main menu: everyday actions inline, the rest grouped in submenus. ``bar`` gives the classic menu bar."""
-        timer, drawing, laser, view = self._tool_menus()
-        if bar:
-            return self._menubar_from(timer, drawing, laser, view)
-        return self._popup_from(timer, drawing, laser, view)
-
-    def _tool_menus(self) -> tuple[Gio.Menu, Gio.Menu, Gio.Menu, Gio.Menu]:
-        """The Timer, Drawing, Laser pointer and View submenus, shared by the popup menu and the menu bar."""
-        item = self._menu_item
-        timer, drawing, laser, view = Gio.Menu(), Gio.Menu(), Gio.Menu(), Gio.Menu()
-        timer.append_section(None, _menu_section(
-            item(tr("Start or pause"), "timer", "t"), item(tr("Reset"), "timer-reset"),
-        ))  # fmt: skip
-        timer.append_section(None, _menu_section(_menu_radios("target"), item(tr("Custom length…"), "target-prompt")))
-        drawing.append_section(None, _menu_section(
-            item(tr("Mouse drawing"), "draw", "d"), item(tr("Eraser"), "eraser", "e"),
-            item(tr("Highlighter"), "highlighter"),
-        ))  # fmt: skip
-        drawing.append_section(None, _menu_section(
-            _menu_radios("color"), _menu_radios("width"), _menu_radios("smooth"), _menu_radios("shape"),
-            _menu_radios("eraser-size"), _menu_radios("board-style"),
-        ))  # fmt: skip
-        drawing.append_section(None, _menu_section(
-            item(tr("Undo"), "undo", "u"), item(tr("Redo"), "redo", "<Shift>u"), item(tr("Clear slide ink"), "clear"),
-            item(tr("Erase all ink"), "clear-all"), item(tr("Restore erased ink"), "restore-all"),
-        ))  # fmt: skip
-        drawing.append_section(None, _menu_section(
-            item(tr("Export annotated PDF"), "export"), item(tr("Export this drawing layer (PNG)"), "export-ink"),
-        ))  # fmt: skip
-        laser.append_section(
-            None, _menu_section(item(tr("Laser pointer"), "laser", "p"), item(tr("Zoom"), "zoom", "x"))
-        )
-        _menu_inline(laser, "laser-color", "laser-size", "laser-style")
-
-        view.append_section(None, _menu_section(
-            _menu_radios("layout"), _menu_radios("upcoming"), item(tr("Console fullscreen"), "fullscreen", "<Shift>f"),
-        ))  # fmt: skip
-        view.append_section(None, _menu_section(
-            item(tr("Vim keys"), "vim"), item(tr("Show slide for note hits"), "show-slide"),
-            item(tr("Menu bar"), "menubar"), item(tr("Time per slide in the overview"), "slide-times"),
-        ))  # fmt: skip
-        return timer, drawing, laser, view
-
-    def _popup_from(self, timer: Gio.Menu, drawing: Gio.Menu, laser: Gio.Menu, view: Gio.Menu) -> Gio.Menu:
-        item = self._menu_item
-        menu = Gio.Menu()
-        menu.append_section(None, _menu_section(
-            item(tr("Previous slide"), "prev", "h"), item(tr("Next slide"), "next", "l"),
-            item(tr("Go to slide…"), "goto-prompt", "colon"), item(tr("Overview"), "overview", "o"),
-            item(tr("Search"), "search", "slash"), item(tr("Quick drawing layout"), "sketch", "s"),
-        ))  # fmt: skip
-        menu.append_section(tr("Audience"), _menu_section(
-            item(tr("Freeze"), "freeze", "z"), item(tr("Blackout"), "blackout", "b"),
-            item(tr("Chalkboard"), "board", "<Shift>b"), item(tr("Projector fullscreen"), "projector-fullscreen", "f"),
-        ))  # fmt: skip
-        menu.append_section(tr("Tools"), _menu_section(
-            (tr("Timer"), timer), (tr("Drawing"), drawing), (tr("Laser pointer"), laser), (tr("View"), view),
-        ))  # fmt: skip
-        menu.append_section(None, _menu_section(
-            item(tr("Edit notes of this slide…"), "edit", "<Shift>e"), item(tr("Open…"), "open"),
-            item(tr("Settings…"), "settings", "<Shift>s"), item(tr("Help and shortcuts"), "help", "question"),
-        ))  # fmt: skip
-        return menu
-
-    def _menubar_from(self, timer: Gio.Menu, drawing: Gio.Menu, laser: Gio.Menu, view: Gio.Menu) -> Gio.Menu:
-        """File, Go, Audience, Tools, View and Help, built from the same items as the popup menu."""
-        item = self._menu_item
-        bar = Gio.Menu()
-        file = _menu_section(
-            item(tr("Open…"), "open"), item(tr("Settings…"), "settings", "<Shift>s"),
-            item(tr("Export annotated PDF"), "export"), item(tr("Export this drawing layer (PNG)"), "export-ink"),
-            item(tr("Quit"), "quit"),
-        )  # fmt: skip
-        go = _menu_section(
-            item(tr("Previous slide"), "prev", "h"), item(tr("Next slide"), "next", "l"),
-            item(tr("Go to slide…"), "goto-prompt", "colon"), item(tr("Overview"), "overview", "o"),
-            item(tr("Search"), "search", "slash"), item(tr("Quick drawing layout"), "sketch", "s"),
-            item(tr("Edit notes of this slide…"), "edit", "<Shift>e"),
-        )  # fmt: skip
-        audience = _menu_section(
-            item(tr("Freeze"), "freeze", "z"), item(tr("Blackout"), "blackout", "b"),
-            item(tr("Chalkboard"), "board", "<Shift>b"), item(tr("Projector fullscreen"), "projector-fullscreen", "f"),
-        )  # fmt: skip
-        tools = _menu_section((tr("Timer"), timer), (tr("Drawing"), drawing), (tr("Laser pointer"), laser))
-        for title, menu in (
-            (tr("File"), file), (tr("Go"), go), (tr("Audience"), audience), (tr("Tools"), tools), (tr("View"), view),
-            (tr("Help"), _menu_section(item(tr("Help and shortcuts"), "help", "question"))),
-        ):  # fmt: skip
-            bar.append_submenu(title, menu)
-        return bar
-
     def _build_footer(self) -> Gtk.Box:
         self.cmd = Gtk.Entry(visible=False, placeholder_text=tr(":command  (Tab, :help)"), width_chars=22)
-        self.cmd.connect("activate", self._run_command)
+        self._signals.connect(self.cmd, "activate", self._run_command)
         cmd_keys = Gtk.EventControllerKey(propagation_phase=Gtk.PropagationPhase.CAPTURE)
-        cmd_keys.connect("key-pressed", self._cmd_key)
+        self._signals.connect(cmd_keys, "key-pressed", self._cmd_key)
         self.cmd.add_controller(cmd_keys)
         self.tools_label = Gtk.Label(
             xalign=0, hexpand=True, margin_start=8, ellipsize=Pango.EllipsizeMode.END,
@@ -646,11 +503,13 @@ class ConsoleWindow(Adw.ApplicationWindow):
         """The large preview of the viewed page: draw on it with a pen, aim the laser with the pointer."""
         area = self._page_area(lambda: self.deck.view)
         if "ink" in self.projector.caps:  # a plain PDF viewer as projector cannot show ink
-            InkInput(area, self.stage, self.ink, lambda: self.deck.view)
-        LinkInput(area, self.stage, self.ink, lambda: self.deck.view, on_page=self.deck.goto, on_uri=self._open_uri)
+            self._inputs.append(InkInput(area, self.stage, self.ink, lambda: self.deck.view))
+        self._inputs.append(
+            LinkInput(area, self.stage, self.ink, lambda: self.deck.view, on_page=self.deck.goto, on_uri=self._open_uri)
+        )
         motion = Gtk.EventControllerMotion()
-        motion.connect("motion", lambda _c, x, y: self._laser_motion(area, x, y))
-        motion.connect("leave", lambda _c: self.deck.set_laser(None))
+        self._layout_signals.connect(motion, "motion", lambda _c, x, y: self._laser_motion(area, x, y))
+        self._layout_signals.connect(motion, "leave", lambda _c: self.deck.set_laser(None))
         area.add_controller(motion)
         return area
 
@@ -698,7 +557,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
             left_margin=12, right_margin=12, vexpand=True,
         )  # fmt: skip
         scroller = Gtk.ScrolledWindow(child=view, min_content_width=NOTES_MIN_PX)
-        scroller.get_vadjustment().connect("value-changed", lambda _a: self._mark_dirty())
+        self._layout_signals.connect(scroller.get_vadjustment(), "value-changed", lambda _a: self._mark_dirty())
         self.view, self.scroller = view, scroller
         return scroller
 
@@ -706,7 +565,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         paned = Gtk.Paned(
             start_child=start, end_child=end, position=position, resize_start_child=True, shrink_end_child=False
         )
-        paned.connect("notify::position", lambda p, _s: self._remember_pane(p))
+        self._layout_signals.connect(paned, "notify::position", lambda p, _s: self._remember_pane(p))
         self.paned = paned
         return paned
 
@@ -816,6 +675,26 @@ class ConsoleWindow(Adw.ApplicationWindow):
         """The planned lecture length."""
         return self.timer.target_min
 
+    def _release_layout(self) -> None:
+        self._layout_signals.clear()
+        if self.scroller is not None:
+            # Unparent before disposing the text view. Pending scrolls can retain the shared buffer.
+            view = self.scroller.get_child()
+            self.scroller.set_child(None)
+            view.run_dispose()
+        for binding in self._inputs:
+            binding.release()
+        self._inputs.clear()
+        for area in (*self._stage_areas, *self._plain_areas):
+            area.set_draw_func(None)
+        self._stage_areas.clear()
+        self._plain_areas.clear()
+        if self._drawbar is not None:
+            self._drawbar.release()
+        if self._strip_box is not None:
+            while (child := self._strip_box.get_first_child()) is not None:
+                self._strip_box.remove(child)
+
     def _apply_layout(self, *, force: bool = False) -> None:
         """Show the layout the mode and window width call for, rebuilding the main page only when it changes."""
         width = self.get_width() or self.get_default_size()[0]
@@ -825,8 +704,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         keep = self.scroller.get_vadjustment().get_value() if self.scroller is not None else 0.0
         self._switch_drawing_mouse(self.layout_active, active)
         self.layout_active = active
-        self._stage_areas.clear()
-        self._plain_areas.clear()
+        self._release_layout()
         self._strip_box = self.paned = self._drawbar = None
         self._strip_signature = None
         child = self.main_holder.get_first_child()
@@ -914,6 +792,8 @@ class ConsoleWindow(Adw.ApplicationWindow):
         return area
 
     def _draw_thumb(self, cr, page: int, width: int, height: int) -> None:
+        if page >= self.doc.pages:  # pending strip update after a shorter PDF was loaded
+            return
         cr.set_source_surface(self.doc.thumbnail(page, width, height), 0, 0)
         cr.paint()
         if page == self.deck.view:
@@ -934,23 +814,11 @@ class ConsoleWindow(Adw.ApplicationWindow):
         cr.move_to(4, height - 4)
         cr.show_text(str(page + 1))
 
-    def _build_overview(self) -> Gtk.ScrolledWindow:
-        self.flow = Gtk.FlowBox(
-            selection_mode=Gtk.SelectionMode.SINGLE,
-            activate_on_single_click=False,
-            homogeneous=True,
-            max_children_per_line=12,
-            valign=Gtk.Align.START,
-        )  # fmt: skip  (valign: tiles keep their own height instead of stretching to the window)
-        self.flow.connect("child-activated", self._overview_pick)  # double click or Enter: go there and leave
-        self.flow.connect("selected-children-changed", self._overview_preview)  # single click: look at it
-        return Gtk.ScrolledWindow(child=self.flow)
-
     def _build_search(self) -> Gtk.Revealer:
         self.search_entry = Gtk.SearchEntry(placeholder_text=tr("Search slides and notes, Enter to run"), hexpand=True)
-        self.search_entry.connect("activate", self._run_search)
+        self._signals.connect(self.search_entry, "activate", lambda _: self._refresh_search())
         self.results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, css_classes=["boxed-list"])
-        self.results.connect("row-activated", lambda _l, row: self._pick_hit(row.get_index()))
+        self._signals.connect(self.results, "row-activated", lambda _l, row: self._pick_hit(row.get_index()))
         scroller = Gtk.ScrolledWindow(
             child=self.results, max_content_height=SEARCH_PANEL_H, propagate_natural_height=True,
             hscrollbar_policy=Gtk.PolicyType.NEVER,
@@ -970,6 +838,12 @@ class ConsoleWindow(Adw.ApplicationWindow):
 
     # ---- deck and timer ----
     def _on_deck(self) -> None:
+        if self._document_version != self.doc.version:
+            self._document_version = self.doc.version
+            self._load_document_notes()
+            self._refresh_search()
+            if self._overview_origin is not None:
+                self.overview.open_at(self.deck.view, self.slide_times_on)
         self.times.mark(time.time(), self.deck.page, self.timer.running)
         proj = f" (proj {self.deck.page + 1})" if self.deck.page != self.deck.view else ""
         self.pos.set_label(f"{self.deck.view + 1} / {self.deck.pages}{proj}")
@@ -1072,20 +946,13 @@ class ConsoleWindow(Adw.ApplicationWindow):
 
     def _cmd_slide_times(self, on: bool) -> None:
         self._set_pref("slide_times_on", on)
-        self._refresh_thumb_times()
-
-    def _refresh_thumb_times(self) -> None:
-        """Put the time spent on each slide under its overview thumbnail (blank for slides never shown)."""
-        for page, label in enumerate(self._thumb_labels):
-            seconds = self.times.of(page)
-            shown = self.slide_times_on and seconds >= 1
-            label.set_label(f"{page + 1}  {format_seconds(seconds)}" if shown else str(page + 1))
+        self.overview.refresh(self.slide_times_on)
 
     def _tick(self) -> bool:
         now = time.time()
         self.times.mark(now, self.deck.page, self.timer.running)
         if self.stack.get_visible_child_name() == "overview":
-            self._refresh_thumb_times()
+            self.overview.refresh(self.slide_times_on)
         self.timer_label.set_label(
             f"{format_seconds(self.timer.elapsed(now))} / {format_seconds(self.timer.left(now))}"
         )
@@ -1100,10 +967,18 @@ class ConsoleWindow(Adw.ApplicationWindow):
 
     # ---- fullscreen ----
     def _set_console_fullscreen(self, on: bool) -> None:
-        if on:
-            self.fullscreen()
-        else:
+        if not on:
             self.unfullscreen()
+            return
+        if isinstance(self.projector, WindowProjector):
+            monitors = self.get_display().get_monitors()
+            audience = self.projector.window.monitor
+            if audience in monitors:
+                for monitor in monitors:
+                    if monitor != audience:
+                        self.fullscreen_on_monitor(monitor)
+                        return
+        self.fullscreen()
 
     # ---- pages: overview and search ----
     def _show(self, name: str) -> None:
@@ -1112,6 +987,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
     def show_main(self) -> None:
         """Back to the slides: close the command line, search and overview (a cancelled overview restores the view)."""
         self.cmd.set_visible(False)
+        self._cancel_index()
         self.search_revealer.set_reveal_child(False)
         if self._overview_origin is not None:
             self.deck.peek(self._overview_origin)  # leaving the overview without choosing: previous condition
@@ -1124,45 +1000,16 @@ class ConsoleWindow(Adw.ApplicationWindow):
         if self.stack.get_visible_child_name() == "overview":
             self.show_main()
             return
+        self._cancel_index()
         self.search_revealer.set_reveal_child(False)
-        if self._flow_pages() != self.doc.pages:
-            self.flow.remove_all()
-            self._thumb_labels = []
-            for i in range(self.doc.pages):
-                self.flow.append(self._thumbnail(i))
-        self._refresh_thumb_times()
         self._overview_origin = self.deck.view
-        current = self.flow.get_child_at_index(self.deck.view)
-        if current is not None:
-            self._overview_busy = True
-            self.flow.select_child(current)
-            self._overview_busy = False
+        self.overview.open_at(self.deck.view, self.slide_times_on)
         self._show("overview")
 
-    def _overview_preview(self, flow: Gtk.FlowBox) -> None:
-        selected = flow.get_selected_children()
-        if selected and not self._overview_busy:
-            self.deck.peek(selected[0].get_index())  # look only; the projector stays where it is
-
-    def _overview_pick(self, _flow: Gtk.FlowBox, child: Gtk.FlowBoxChild) -> None:
-        self._overview_origin = None  # a deliberate choice: do not restore
-        self.deck.goto(child.get_index())
+    def _overview_pick(self, page: int) -> None:
+        self._overview_origin = None
+        self.deck.goto(page)
         self.show_main()
-
-    def _flow_pages(self) -> int:
-        count = 0
-        while self.flow.get_child_at_index(count) is not None:
-            count += 1
-        return count
-
-    def _thumbnail(self, page: int) -> Gtk.Overlay:
-        area = Gtk.DrawingArea(content_width=THUMB_W, content_height=THUMB_H)
-        area.set_draw_func(lambda _a, cr, w, h: self._draw_page(cr, page, w, h))  # drawn only when visible
-        label = Gtk.Label(label=str(page + 1), halign=Gtk.Align.CENTER, valign=Gtk.Align.END)
-        self._thumb_labels.append(label)
-        overlay = Gtk.Overlay(child=area)
-        overlay.add_overlay(label)
-        return overlay
 
     def show_search(self, *, toggle: bool = True) -> None:
         """Open the search panel above the slides (or close it again when ``toggle`` and it is open)."""
@@ -1172,10 +1019,25 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self.search_revealer.set_reveal_child(True)
         self.search_entry.grab_focus()
 
-    def _run_search(self, entry: Gtk.SearchEntry) -> None:
-        self.hits = search.find(entry.get_text(), self.doc.texts(), [(s.slide, s.text) for s in self._sections])
+    def _refresh_search(self) -> None:
+        self._cancel_index()
+        self.hits = []
         self.hit = -1
         self.results.remove_all()
+        if query := self.search_entry.get_text().strip():
+            self._index_source = GLib.idle_add(self._index_slide, query)
+
+    def _cancel_index(self) -> None:
+        if self._index_source:
+            GLib.source_remove(self._index_source)
+            self._index_source = 0
+
+    def _index_slide(self, query: str) -> bool:
+        # Keep Poppler confined to its owning thread and yield to input between pages.
+        if not self.doc.index_page():
+            return True
+        self._index_source = 0
+        self.hits = search.find(query, self.doc.texts(), [(s.slide, s.text) for s in self._sections])
         for h in self.hits:
             kind = tr("Slide {n}").format(n=h.slide)
             if h.kind != "slide":
@@ -1186,8 +1048,11 @@ class ConsoleWindow(Adw.ApplicationWindow):
         if not self.hits:
             self.results.append(Adw.ActionRow(title=tr("No matches"), activatable=False))
 
+        return False
+
     def show_help(self) -> None:
         """A page listing every command with usage, key and description; picking one starts typing it."""
+        host = weakref.proxy(self)
         unsupported = {name for name, cap in COMMAND_CAPS.items() if cap not in self.projector.caps}
         page = Adw.PreferencesPage()
         intro = tr("Open the command line with : (Tab completes), or pick a row to start typing it.")
@@ -1206,7 +1071,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
             )
             if key:
                 row.add_suffix(Gtk.Label(label=key, css_classes=["dim-label", "monospace"]))
-            row.connect("activated", lambda _r, n=name: self._help_pick(n))
+            row.connect("activated", lambda _r, n=name: host._help_pick(n))
             groups[group].add(row)
         old = self.stack.get_child_by_name("help")
         if old is not None:
@@ -1457,7 +1322,15 @@ class ConsoleWindow(Adw.ApplicationWindow):
             if self.on_replace_slides is None:
                 self._set_status(tr("opening other slides is not available here"))
                 return
-            self.on_replace_slides(path, notes)
+            # Replacing a deck destroys both windows. Finish GTK input dispatch first.
+            replace = self.on_replace_slides
+
+            def switch() -> bool:
+                if self._alive:
+                    replace(path, notes)
+                return False
+
+            GLib.idle_add(switch)
             return
         self._replace_notes(path)
 
@@ -1476,12 +1349,6 @@ class ConsoleWindow(Adw.ApplicationWindow):
             return
         self.notes = source
         self._install_notes(sections, stamp)
-        if self.search_entry.get_text():
-            self._run_search(self.search_entry)
-        else:
-            self.hits = []
-            self.hit = -1
-            self.results.remove_all()
         self._set_status(tr("notes replaced with {name}").format(name=path.name))
 
     def _cmd_count(self, name: str, arg: str, maximum: int) -> None:
@@ -1529,20 +1396,14 @@ class ConsoleWindow(Adw.ApplicationWindow):
 
     def _cmd_export(self, arg: str) -> None:
         base = Path(arg).expanduser() if arg else self.doc.path.with_name(f"{self.doc.path.stem}-annotated.pdf")
-        target = unique(base)  # never overwrite an existing file
-        try:
-            pages = self.stage.export_pdf(target)
-        except (OSError, cairo.Error) as exc:
-            self._set_status(tr("export failed: {error}").format(error=exc))
-            return
-        self._set_status(tr("wrote {path} ({pages} pages)").format(path=target, pages=pages))
+        self._export.start(base)
 
     def _cmd_export_ink(self, arg: str) -> None:
         page = self.deck.view
         name = "board" if self.deck.board else f"slide-{page + 1}"
         base = Path(arg).expanduser() if arg else self.doc.path.with_name(f"{self.doc.path.stem}-{name}-ink.png")
-        target = unique(base)
         try:
+            target = unique(base)
             self.stage.export_ink_png(target, page)
         except (OSError, cairo.Error) as exc:
             self._set_status(tr("export failed: {error}").format(error=exc))
@@ -1567,7 +1428,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self.show_search(toggle=not arg)
         if arg:
             self.search_entry.set_text(arg)
-            self._run_search(self.search_entry)
+            self._refresh_search()
 
     def _run_command(self, entry: Gtk.Entry) -> None:
         line = entry.get_text()
@@ -1635,9 +1496,27 @@ class ConsoleWindow(Adw.ApplicationWindow):
         adj.set_value(adj.get_value() + lines * SCROLL_STEP)
 
     # ---- notes ----
+    def _load_document_notes(self) -> None:
+        if self.notes is None or isinstance(self.notes, AnnotationNotes):
+            if not self._annotation_source:
+                self._annotation_source = GLib.idle_add(self._scan_annotations)
+        else:
+            self.poll_notes()
+
+    def _scan_annotations(self) -> bool:
+        if not self.doc.scan_annotations():
+            return True
+        self._annotation_source = 0
+        if self.notes is None and self.doc.annotations():
+            self.notes = AnnotationNotes(self.doc)
+            if self.doc.notes_side:
+                self._apply_layout(force=True)
+        self.poll_notes()
+        return False
+
     def poll_notes(self) -> None:
         """Reload and re-render the notes when the file changed."""
-        if self.notes is None:
+        if self.notes is None or self._annotation_source:
             return
         try:
             mtime = self.notes.stamp()
@@ -1653,6 +1532,7 @@ class ConsoleWindow(Adw.ApplicationWindow):
         self._notes_mtime = stamp
         self._notes_generation += 1
         self._sections = sections
+        self._refresh_search()
         self._textures.clear()
         self._rebuild_notes()
         threading.Thread(

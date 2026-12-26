@@ -54,6 +54,11 @@ class LinkInput:
         motion.connect("motion", self._moved)
         motion.connect("leave", lambda _c: self._show_pointer(False))
         area.add_controller(motion)
+        self._controllers = (click, motion)
+
+    def release(self) -> None:
+        for controller in self._controllers:
+            self.area.remove_controller(controller)
 
     def link_at(self, x: float, y: float) -> Link | None:
         """The link under a widget position, if links are active."""

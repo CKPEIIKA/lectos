@@ -5,7 +5,7 @@
 .nh
 .ad l
 .\" Begin generated content:
-.TH "lectos" "1" "2026\-10\-13" "lectos 0.1.0" "General Commands Manual"
+.TH "lectos" "1" "2026\-12\-26" "lectos 0.1.0" "General Commands Manual"
 .PP
 .SH NAME
 .PP
@@ -71,7 +71,7 @@ Keep the GTK projector window windowed.\& It is fullscreen on the last monitor w
 .RE
 \fB\-\-monitor\fR \fIN\fR
 .RS 4
-Monitor index for the GTK projector window.\&
+Zero\-based monitor index for the GTK projector window.\& With multiple outputs, \fBF\fR requests a different monitor for the fullscreen console.\&
 .PP
 .RE
 \fB\-\-fullscreen\fR
@@ -140,6 +140,8 @@ quick drawing layout, edit this slide'\&s notes, settings window
 .PP
 .RE
 Every button and menu entry is also a command, for example \fB:target 1h30\fR, \fB:color red\fR, \fB:clear\-all\fR, \fB:export\fR, \fB:panel strip off\fR, \fB:export\-ink\fR.\&
+.PP
+\fB:export\fR runs in the background.\& Wait for completion before switching presentations or quitting.\&
 .PP
 .SH FILES
 .PP

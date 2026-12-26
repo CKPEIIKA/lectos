@@ -174,6 +174,9 @@ class Ink:
         """Call ``callback`` after every change."""
         self._subscribers.append(callback)
 
+    def unsubscribe(self, callback: Callable[[], None]) -> None:
+        self._subscribers.remove(callback)
+
     def changed(self) -> None:
         """Mark persistent state dirty and notify subscribers."""
         self.dirty = True
